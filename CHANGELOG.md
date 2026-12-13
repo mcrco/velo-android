@@ -4,9 +4,21 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.39.0 - 2026-12-12
+
 ### Added
 
-- Chat: a pane running Claude Code, Codex or Antigravity (agy) opens as a conversation, with formatted replies, folded tool calls, buttons for its questions and approvals, and a message box with attachments. The terminal is one tap away, and the chat leaves the size of the computer's window alone. Settings → Appearance turns it off.
+- Chat: a pane running Claude Code, Codex or Antigravity (agy) opens as a conversation, with formatted replies and folded tool calls. The terminal is one tap away.
+- Chat: an agent's questions and approvals are buttons, and messages can carry pictures and files.
+- Chat: reading along leaves the size of the computer's window alone. Settings → Appearance turns the chat off.
+
+### Changed
+
+- Updates come from this fork, mcrco/velo-android. They do not install over the original Velo, or the other way round.
+
+### Fixed
+
+- Connection: after a lost link, text can be sent to a program that waits quietly, without it having to redraw first.
 
 ## 2.38.0 - 2026-12-13
 

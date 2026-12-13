@@ -131,7 +131,7 @@ class UpdateSessionTest {
 
     /** What the update server answers a download: [bytes], saying [length] or leaving it unsaid. */
     private open class Answer(private val bytes: ByteArray, private val length: Long?) :
-        HttpsURLConnection(URL("https://github.com/yhzion/velo-android/releases/download/v2.6.0/velo-v2.6.0-arm64-v8a.apk")) {
+        HttpsURLConnection(URL("https://github.com/mcrco/velo-android/releases/download/v2.6.0/velo-v2.6.0-arm64-v8a.apk")) {
         override fun connect() {}
         override fun disconnect() {}
         override fun usingProxy() = false

@@ -15,11 +15,11 @@ import org.junit.rules.TemporaryFolder
 class UpdateInstallerTest {
     @get:Rule val temp = TemporaryFolder()
     private val abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    private val url = "https://github.com/yhzion/velo-android/releases/download/v2.6.0-preview.2/velo-v2.6.0-preview.2-arm64-v8a.apk"
+    private val url = "https://github.com/mcrco/velo-android/releases/download/v2.6.0-preview.2/velo-v2.6.0-preview.2-arm64-v8a.apk"
     private val release = AppRelease("v2.6.0-preview.2", 3_000_100, UpdateChannel.Preview, url, abc, "")
 
     @Test fun rejectsTheSameAssetPathUnderAnotherRepositoryOrOwner() {
-        for (other in listOf(url.replace("/velo-android/", "/other-android/"), url.replace("/yhzion/", "/other/"))) {
+        for (other in listOf(url.replace("/velo-android/", "/other-android/"), url.replace("/mcrco/", "/other/"))) {
             assertThrows(IllegalArgumentException::class.java) {
                 updateTarget(temp.root, release.copy(apkUrl = other))
             }

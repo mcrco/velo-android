@@ -55,7 +55,7 @@ import io.github.yhzion.velo.ui.theme.VeloTheme
 import io.github.yhzion.velo.ui.theme.paragraph
 
 /** Where Velo's source is. */
-private const val SOURCE_URL = "https://github.com/yhzion/velo-android"
+private const val SOURCE_URL = "https://github.com/mcrco/velo-android"
 
 /** What About's licenses row says the list holds. */
 private const val LICENSES_SUMMARY = "Fonts, core, network"

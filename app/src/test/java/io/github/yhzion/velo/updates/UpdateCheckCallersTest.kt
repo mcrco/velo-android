@@ -76,7 +76,7 @@ class UpdateCheckCallersTest {
         val serverNow = base - 5 * 60_000 // The phone's clock is five minutes ahead of GitHub's.
         val remaining = AtomicInteger(0)
         ReleaseFeed.source = ReleaseFeed.network(open = { uri ->
-            assertTrue(uri.toString(), uri.toString().startsWith("https://api.github.com/repos/yhzion/velo-android/releases?"))
+            assertTrue(uri.toString(), uri.toString().startsWith("https://api.github.com/repos/mcrco/velo-android/releases?"))
             Answer(uri, 200, limitHeaders(remaining.get(), serverNow + 25 * 60_000), "[]", serverNow)
         }, clock = { time.get() })
 

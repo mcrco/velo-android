@@ -7,7 +7,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ReleaseFeedTest {
-    private val repo = "https://github.com/yhzion/velo-android"
+    private val repo = "https://github.com/mcrco/velo-android"
     private val digest = "ABCDEF0123456789".repeat(4)
     private val marker = "<!-- android-version-code: 3000100 -->"
 
@@ -71,7 +71,7 @@ class ReleaseFeedTest {
     }
 
     @Test fun rejectsAnOtherwiseValidReleaseFromAnotherRepository() {
-        val other = "https://github.com/yhzion/other-android"
+        val other = "https://github.com/mcrco/other-android"
         val good = entry()
         assertNull(select(good.replace(repo, other)))
         assertNull(select(good.replace("$repo/releases/tag/", "$other/releases/tag/")))
@@ -151,7 +151,7 @@ class ReleaseFeedTest {
             "apk.sha256\"" to "apk.sig\"", "\"uploaded\"" to "\"starter\"", "\"size\":91" to "\"size\":0",
             "sha256:$digest" to "md5:$digest", digest to digest.dropLast(1), digest to "g".repeat(64),
             url to url.replace("https:", "http:"), url to url.replace("github.com", "github.com.example"),
-            url to url.replace("/yhzion/", "/other/"), url to url.replace("/velo-android/", "/other/"),
+            url to url.replace("/mcrco/", "/other/"), url to url.replace("/velo-android/", "/other/"),
             url to url.replace("download/v2.6.0", "download/v2.5.3"),
             "$url.sha256" to "$url.sha256?alternate=1", "$url\"" to "$url#x\"",
             "/releases/tag/v2.6.0" to "/releases/latest",

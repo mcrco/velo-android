@@ -10,7 +10,7 @@ import org.junit.Test
 
 /** #258: the stable check reads the update manifest before the API, and a reached API limit says so. */
 class UpdateManifestTest {
-    private val repo = "https://github.com/yhzion/velo-android"
+    private val repo = "https://github.com/mcrco/velo-android"
     private val sha = "ABCDEF0123456789".repeat(4)
     private val notes = "<!-- android-version-code: 3000053 -->\n<!-- velo-changes -->\n### Fixed\n- Updates are found.\n<!-- /velo-changes -->\n"
     private val now = 1_800_000_000_000L
@@ -232,14 +232,14 @@ class UpdateManifestTest {
         assertEquals("v2.16.1", ReleaseFeed.latestTag(download))
         assertEquals("v2.16.1", ReleaseFeed.latestTag("$download?x=1")) // a query does not change the release
         for (location in listOf(
-            "https://github.com/yhzion/other-android/releases/download/v2.16.1/velo-update.json",
+            "https://github.com/mcrco/other-android/releases/download/v2.16.1/velo-update.json",
             "$repo/releases/download/v2.16.1/velo-v2.16.1-arm64-v8a.apk",
             "$repo/releases/download/v2.16.1/x/velo-update.json",
-            "http://github.com/yhzion/velo-android/releases/download/v2.16.1/velo-update.json",
-            "https://github.com:8443/yhzion/velo-android/releases/download/v2.16.1/velo-update.json",
-            "https://u@github.com/yhzion/velo-android/releases/download/v2.16.1/velo-update.json",
-            "https://gist.github.com/yhzion/velo-android/releases/download/v2.16.1/velo-update.json",
-            "/yhzion/velo-android/releases/download/v2.16.1/velo-update.json",
+            "http://github.com/mcrco/velo-android/releases/download/v2.16.1/velo-update.json",
+            "https://github.com:8443/mcrco/velo-android/releases/download/v2.16.1/velo-update.json",
+            "https://u@github.com/mcrco/velo-android/releases/download/v2.16.1/velo-update.json",
+            "https://gist.github.com/mcrco/velo-android/releases/download/v2.16.1/velo-update.json",
+            "/mcrco/velo-android/releases/download/v2.16.1/velo-update.json",
             "not a uri ^",
         )) assertNull(location, ReleaseFeed.latestTag(location))
     }
@@ -248,14 +248,14 @@ class UpdateManifestTest {
         val start = URI("$repo/releases/latest/download/velo-update.json")
         val release = "$repo/releases/download/v2.16.1/velo-update.json"
         assertEquals(URI(release), ReleaseFeed.downloadRedirect(start, release))
-        assertEquals(URI(release), ReleaseFeed.downloadRedirect(start, "/yhzion/velo-android/releases/download/v2.16.1/velo-update.json"))
+        assertEquals(URI(release), ReleaseFeed.downloadRedirect(start, "/mcrco/velo-android/releases/download/v2.16.1/velo-update.json"))
         val asset = "https://release-assets.githubusercontent.com/github-production-release-asset/1470994129/a?sp=r&sig=x"
         assertEquals(URI(asset), ReleaseFeed.downloadRedirect(URI(release), asset))
         for (location in listOf(
             "http://release-assets.githubusercontent.com/a",
             "https://evil.example/a",
-            "https://github.com/yhzion/other-android/releases/download/v2.16.1/velo-update.json",
-            "https://github.com:8443/yhzion/velo-android/releases/download/v2.16.1/velo-update.json",
+            "https://github.com/mcrco/other-android/releases/download/v2.16.1/velo-update.json",
+            "https://github.com:8443/mcrco/velo-android/releases/download/v2.16.1/velo-update.json",
             "https://u@objects.githubusercontent.com/a",
             "https://objects.githubusercontent.com/a#x",
             "https://release-assets.githubusercontent.com:8443/a",

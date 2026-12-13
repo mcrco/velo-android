@@ -51,7 +51,7 @@ data class AppRelease(
 )
 
 object ReleaseFeed {
-    private const val REPO_PATH = "yhzion/velo-android"
+    private const val REPO_PATH = "mcrco/velo-android"
     private const val REPOSITORY = "https://github.com/$REPO_PATH"
     private const val API = "https://api.github.com/repos/$REPO_PATH/releases"
     private const val PER_PAGE = 100
