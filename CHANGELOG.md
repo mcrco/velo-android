@@ -4,6 +4,16 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.39.2 - 2026-12-13
+
+### Changed
+
+- The app has a new icon: a speech bubble with a terminal prompt. Themed icons show it too.
+
+### Fixed
+
+- Chat: the message box has one even outline, which faded at its round ends. The send button gets its circle when there is something to send.
+
 ## 2.39.1 - 2026-12-12
 
 ### Changed

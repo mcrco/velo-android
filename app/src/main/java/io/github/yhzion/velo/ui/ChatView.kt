@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,6 +85,7 @@ import io.github.yhzion.velo.ui.theme.VeloMenu
 import io.github.yhzion.velo.ui.theme.VeloSurface
 import io.github.yhzion.velo.ui.theme.VeloTheme
 import io.github.yhzion.velo.ui.theme.glass
+import io.github.yhzion.velo.ui.theme.glassControl
 import io.github.yhzion.velo.ui.theme.rounded
 import io.github.yhzion.velo.chat.ChatAgent
 import kotlinx.coroutines.CancellationException
@@ -236,7 +238,7 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
             contentPadding = PaddingValues(horizontal = side, vertical = space.s16), verticalArrangement = Arrangement.spacedBy(space.s20)) {
             // Always there and always first, so that the list stays at its end as entries come in after it.
             item("end", "end") {
-                Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) { 
+                Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) {
                     // A tool at work is named by its own line, just above.
                     if (working) Working(heading.summary.takeIf { entries.lastOrNull() !is ToolRun }.orEmpty())
                 }
@@ -468,7 +470,7 @@ private fun rememberAttach(chat: ChatPane): (AttachAction) -> Unit {
 }
 
 @Composable
-private fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester, attach: (AttachAction) -> Unit, isCurrent: () -> Boolean, sendAnswer: (ScreenPrompt, Int, String) -> Unit) {
+internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester, attach: (AttachAction) -> Unit, isCurrent: () -> Boolean, sendAnswer: (ScreenPrompt, Int, String) -> Unit) {
     val c = VeloTheme.surface
     val space = VeloTheme.space
     val draft = chat.draft
@@ -499,7 +501,9 @@ private fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester, 
             Text(file.name, Modifier.padding(start = space.s8).weight(1f, fill = false), color = c.onGlass, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             RowIconButton(Icons.Default.Close, "Remove ${file.name}", { draft.removeAttachment(file) })
         }
-        Row(Modifier.fillMaxWidth().glass(rounded(VeloTheme.radii.pill)), verticalAlignment = Alignment.Bottom) {
+        // A field's even rim: glass fades its sides, which on a box this long are the two round ends. The corners are
+        // half of one line's height at every size, so one line is a capsule and the disc in it keeps an even margin.
+        Row(Modifier.fillMaxWidth().glassControl(rounded(VeloTheme.sizes.control / 2)).testTag("chat-box"), verticalAlignment = Alignment.Bottom) {
             Box {
                 var menu by remember { mutableStateOf(false) }
                 RowIconButton(Icons.Default.Add, if (draft.loading) "Loading a file" else "Attach", { menu = true }, enabled = draft.editable && !draft.loading && prompt == null)
@@ -536,7 +540,8 @@ private fun RoundAction(icon: ImageVector, label: String, enabled: Boolean, onCl
     val c = VeloTheme.surface
     // The whole touch target is a control's; the disc in it is smaller, so that the box keeps one line's height.
     Box(Modifier.size(VeloTheme.sizes.control).clip(Capsule).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("chat-send"), Alignment.Center) {
-        Box(Modifier.size(36.dp).clip(Capsule).background(if (enabled) c.accent else c.selected), Alignment.Center) {
+        // With nothing to send there is no disc: a dark one reads as a hole in the end of the box.
+        Box(Modifier.size(VeloTheme.sizes.control - 12.dp).clip(Capsule).background(if (enabled) c.accent else Color.Transparent), Alignment.Center) {
             Icon(icon, label, Modifier.size(VeloTheme.sizes.iconSmall), tint = if (enabled) c.onAccent else c.disabled)
         }
     }
