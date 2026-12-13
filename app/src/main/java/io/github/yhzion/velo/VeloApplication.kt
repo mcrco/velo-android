@@ -18,6 +18,9 @@ class PerProcess<T : Any>(private val create: () -> T, private val destroy: (T) 
     private var value: T? = null
     private val owners: MutableSet<Any> = Collections.newSetFromMap(IdentityHashMap())
 
+    /** The value while there is one; looking makes none. */
+    val current: T? get() = value
+
     /** The shared value, for [owner] to use until it calls [release]. */
     fun acquire(owner: Any): T {
         owners += owner
@@ -44,6 +47,15 @@ class PerProcess<T : Any>(private val create: () -> T, private val destroy: (T) 
  */
 class VeloApplication : Application() {
     val controller = PerProcess(create = { AppController(this) }, destroy = AppController::destroy)
+
+    /**
+     * After an update ended the process that was connected in the background: the connections again, and the service that
+     * keeps them, which Android lets an app that was just replaced start. The next activity takes them over.
+     */
+    internal fun connectInBackground() = controller.acquire(this).updateBackground()
+
+    /** An activity holds the controller now, and its leaving for good ends it as ever. */
+    internal fun heldByActivity() = controller.release(this, forGood = false)
 
     override fun onCreate() {
         super.onCreate()

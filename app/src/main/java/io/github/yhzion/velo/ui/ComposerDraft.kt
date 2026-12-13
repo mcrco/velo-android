@@ -96,6 +96,11 @@ internal fun failureOf(file: ComposerAttachment, failure: ComposerFailure): Comp
  * step wrote nothing leaves the rest of the draft, without the files sent before it, to edit and send again.
  */
 internal class ComposerDraft {
+    init { all += this }
+
+    /** Something the person wrote that is nowhere but here. */
+    private val unsent get() = sending || !sent && !closed && (text.isNotBlank() || attachments.isNotEmpty())
+
     var text by mutableStateOf("")
     /** The files, sent in this order before the text. */
     var attachments by mutableStateOf<List<ComposerAttachment>>(emptyList())
@@ -224,5 +229,12 @@ internal class ComposerDraft {
         closed = true
         attachments = emptyList()
         text = ""
+    }
+
+    companion object {
+        private val all: MutableSet<ComposerDraft> = java.util.Collections.newSetFromMap(java.util.WeakHashMap())
+
+        /** Whether ending the process now would lose something a person wrote. Main thread. */
+        fun anyUnsent(): Boolean = all.any { it.unsent }
     }
 }

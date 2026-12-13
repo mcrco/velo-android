@@ -16,6 +16,10 @@ internal object UpdateSettings {
     private const val LAST_CHECK = "lastCheck"
     private const val LAST_NOTICE = "lastNotice"
     private const val AUTOMATIC = "automatic"
+    private const val AUTO_INSTALL = "autoInstall"
+    // The release Android would not install by itself, and whether the new version connects as it first runs ([AutoInstall]).
+    private const val LEFT_TO_PERSON = "leftToPerson"
+    private const val RECONNECT = "reconnect"
     // The newest eligible release a check found, the start time of that check, and the code the Updates page showed.
     private const val AVAILABLE_TAG = "availableTag"
     private const val AVAILABLE_CODE = "availableCode"
@@ -58,6 +62,25 @@ internal object UpdateSettings {
     fun setAutomatic(context: Context, automatic: Boolean) {
         prefs(context).edit().putBoolean(AUTOMATIC, automatic).apply()
     }
+
+    /** "Install updates automatically" ([AutoInstall]). */
+    fun autoInstall(context: Context): Boolean = prefs(context).getBoolean(AUTO_INSTALL, true)
+
+    fun setAutoInstall(context: Context, on: Boolean) {
+        // Turned on anew, it tries a release it had given up on again.
+        prefs(context).edit().putBoolean(AUTO_INSTALL, on).remove(LEFT_TO_PERSON).apply()
+    }
+
+    /** The newest release that is left to the Updates page: Android did not install it by itself. */
+    fun leftToPerson(context: Context): Long = prefs(context).getLong(LEFT_TO_PERSON, 0L)
+
+    fun leaveToPerson(context: Context, code: Long) = prefs(context).edit().putLong(LEFT_TO_PERSON, code).apply()
+
+    /** Written at once, not later: the process ends as the install goes through. */
+    fun reconnectAfterUpdate(context: Context, reconnect: Boolean) { prefs(context).edit().putBoolean(RECONNECT, reconnect).commit() }
+
+    /** Whether to connect again after the update, once. */
+    fun takeReconnect(context: Context): Boolean = prefs(context).getBoolean(RECONNECT, false).also { if (it) reconnectAfterUpdate(context, false) }
 
     fun status(context: Context): UpdateStatus {
         val prefs = prefs(context)

@@ -334,6 +334,10 @@ class PaneReplyService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var controller: AppController? = null
     private var running = 0
+        set(value) {
+            field = value
+            answering = value > 0
+        }
     private var lastStart = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -463,6 +467,7 @@ class PaneReplyService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        answering = false
         controller?.let { (application as VeloApplication).controller.release(this, forGood = true) }
         controller = null
         super.onDestroy()
@@ -471,6 +476,11 @@ class PaneReplyService : Service() {
     companion object {
         /** The [RemoteInput] key of the reply field. */
         internal const val ANSWER_KEY = "answer"
+
+        /** An answer is on its way to its pane. Main thread. */
+        internal var answering = false
+            private set
+
         internal const val CHOICE_KEY = "choice"
         private const val PROGRESS_CHANNEL = "pane_reply"
         private const val PROGRESS_ID = 0x5246

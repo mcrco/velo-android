@@ -209,6 +209,7 @@ class SettingsSearchReachTest {
         "Host key" to route(Remotes, RemoteDetails, "remote-details-host-key"),
         "Updates" to route(About, Updates),
         "Check for updates automatically" to route(About, Updates, "updates-auto-check"),
+        "Install updates automatically" to route(About, Updates, "updates-auto-install"),
         "Notify me about updates" to route(About, Updates, "updates-notify"),
         "Channel" to route(About, Updates, "updates-channel"),
         "Open source licenses" to route(About, Licenses),

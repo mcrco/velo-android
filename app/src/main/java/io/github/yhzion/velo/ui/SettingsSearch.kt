@@ -255,6 +255,8 @@ internal val SettingsCatalog: List<SettingEntry> = listOf(
     SettingEntry("Updates", "업데이트", About, SettingsLevel.Updates, words = "update, upgrade, new version, 새 버전"),
     SettingEntry("Check for updates automatically", "업데이트 자동 확인", About, SettingsLevel.Updates, "updates-auto-check",
         subtitle = "When Velo opens, at most every 12 hours", words = "update, automatic, 자동"),
+    SettingEntry("Install updates automatically", "업데이트 자동 설치", About, SettingsLevel.Updates, "updates-auto-install",
+        subtitle = "Over Wi-Fi, once you have been out of Velo for 10 minutes", words = "update, upgrade, automatic, install, 자동"),
     SettingEntry("Notify me about updates", "업데이트 알림", About, SettingsLevel.Updates, "updates-notify",
         subtitle = "An Android notification, even when Velo is closed", words = "update, notification, 알림"),
     SettingEntry("Channel", "업데이트 채널", About, SettingsLevel.Updates, "updates-channel", words = "stable, preview, edge, beta, 릴리스"),

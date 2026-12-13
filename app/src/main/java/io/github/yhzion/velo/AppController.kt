@@ -689,6 +689,9 @@ class AppController(
         }
     }
 
+    /** What a person waits for goes on with Velo off screen: a port forwarded to this phone, or an upload. */
+    internal val working: Boolean get() = remotes.all.any { it.state.forwards.isNotEmpty() || it.uploading != null }
+
     /** Keep the process, and the connections, alive while the app is off screen ([BackgroundConnection]). */
     internal fun updateBackground() =
         background.update(settings.stayConnected, resumedActivities > 0, remotes.all.size, remotes.all.sumOf { it.state.forwards.size })

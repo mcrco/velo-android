@@ -747,6 +747,32 @@ class UpdatesStateTest {
         assertTrue(UpdateSettings.enabled(context))
     }
 
+    @Test fun installingByItselfIsOnAndAsksForAndroidsLeaveUntilItHasIt() {
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(false)
+        show(emptyList())
+        checked()
+        val activity = fake.context as ComponentActivity
+        compose.onNodeWithTag("updates-auto-install-row").assertIsOn()
+        compose.onNodeWithTag("updates-allow-install").performScrollTo().performClick()
+        assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, shadowOf(activity).nextStartedActivity.action)
+
+        val lifecycle = activity.lifecycle as LifecycleRegistry
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        compose.runOnIdle { lifecycle.currentState = Lifecycle.State.STARTED }
+        compose.runOnIdle { lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
+        compose.onNodeWithTag("updates-allow-install").assertDoesNotExist()
+
+        compose.onNodeWithTag("updates-auto-install-row").performScrollTo().performClick()
+        compose.onNodeWithTag("updates-auto-install-row").assertIsOff()
+        assertFalse(UpdateSettings.autoInstall(context))
+        // It needs the checks: without them it is off, whatever it was set to.
+        compose.onNodeWithTag("updates-auto-install-row").performClick()
+        compose.onNodeWithTag("updates-auto-check-row").performScrollTo().performClick()
+        compose.onNodeWithTag("updates-auto-install-row").assertIsOff().assertIsNotEnabled()
+        assertTrue(UpdateSettings.autoInstall(context))
+    }
+
     @Test @Config(shadows = [TestJobs::class]) fun aBackgroundScheduleAndroidRefusesIsSaidInTheRedAndTheSwitchStaysOff() {
         TestJobs.refuses = true
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)

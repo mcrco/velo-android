@@ -67,6 +67,7 @@ import io.github.yhzion.velo.ui.theme.LocalKeyLiftBoost
 import io.github.yhzion.velo.ui.theme.NativeKeyLiftBoost
 import io.github.yhzion.velo.ui.theme.ProvideHaptics
 import io.github.yhzion.velo.ui.theme.VeloTheme
+import io.github.yhzion.velo.updates.AutoInstall
 import io.github.yhzion.velo.updates.AutoUpdateCheck
 import io.github.yhzion.velo.updates.UpdateInstallation
 import io.github.yhzion.velo.updates.updateInstallation
@@ -100,7 +101,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        app = (application as VeloApplication).controller.acquire(this)
+        app = (application as VeloApplication).run { controller.acquire(this@MainActivity).also { heldByActivity() } }
         // A system font size change makes the activity again while the cores keep running, and the
         // controller read its first scale from the application: this activity's scale is the one.
         app.displayChanged(resources)
@@ -378,12 +379,18 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // Velo came to the foreground: an automatic update check, if one is due. It never waits here.
         AutoUpdateCheck.onForeground(this)
+        AutoInstall.onStart(this)
         // And the latest Rex Stable, which the remotes' servers are compared with (#620), as often and only while it does.
         app.rexStable.onForeground()
         // A remote that is waiting out a backoff gap: opening the app starts its tries over from the
         // first gap, as a new process's do (#801), also while the background connection kept the
         // core alive.
         app.retryOnForeground()
+    }
+
+    override fun onStop() {
+        AutoInstall.onStop(this)
+        super.onStop()
     }
 
     override fun onResume() {

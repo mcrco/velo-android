@@ -4,6 +4,16 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.40.0 - 2026-12-13
+
+### Added
+
+- Velo installs its updates by itself: on Wi-Fi, once you have been out of the app for 10 minutes. Settings → About → Updates turns it off.
+
+### Changed
+
+- After an automatic update Velo connects to your remotes again in the background, so notifications keep coming.
+
 ## 2.39.3 - 2026-12-13
 
 ### Changed

@@ -46,6 +46,13 @@
         </activity>
         <service android:name=".updates.UpdateCheckJobService"
             android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".updates.AutoInstallJobService"
+            android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".updates.UpdateResultReceiver" android:exported="false" />
+        <!-- The system alone can send this one. -->
+        <receiver android:name=".updates.UpdatedReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates" android:grantUriPermissions="true" android:exported="false">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />

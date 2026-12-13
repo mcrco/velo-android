@@ -149,6 +149,8 @@ internal fun AppUpdateSettings(host: SettingsHost) {
     val controller = session?.slot(UpdateSlot) { UpdateController(ctx.applicationContext, host, installed.longVersionCode, session.scope) }
         ?: remember(ctx, host) { UpdateController(ctx.applicationContext, host, installed.longVersionCode, pageScope) }
     var automatic by remember { mutableStateOf(UpdateSettings.automatic(ctx)) }
+    var autoInstall by remember { mutableStateOf(UpdateSettings.autoInstall(ctx)) }
+    var mayInstall by remember { mutableStateOf(ctx.packageManager.canRequestPackageInstalls()) }
     var enabled by remember { mutableStateOf(UpdateSettings.enabled(ctx)) }
     var notice by remember { mutableStateOf<UpdateNotice?>(null) }
     // The update notification was refused: Android's settings are where that is changed.
@@ -183,6 +185,7 @@ internal fun AppUpdateSettings(host: SettingsHost) {
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) mayInstall = ctx.packageManager.canRequestPackageInstalls()
             if (event == Lifecycle.Event.ON_RESUME && blocked && allowed()) {
                 blocked = false
                 notice = UpdateNotice("Notifications are allowed. Turn “Notify me about updates” on to be told of a new release.")
@@ -207,7 +210,23 @@ internal fun AppUpdateSettings(host: SettingsHost) {
             SwitchRow("Check for updates automatically", automatic, { on ->
                 UpdateSettings.setAutomatic(ctx, on)
                 automatic = UpdateSettings.automatic(ctx)
+                AutoInstall.sync(ctx)
             }, subtitle = "When Velo opens, at most every 12 hours", tag = "updates-auto-check")
+            GroupDivider()
+            SwitchRow("Install updates automatically", autoInstall && automatic, { on ->
+                UpdateSettings.setAutoInstall(ctx, on)
+                autoInstall = UpdateSettings.autoInstall(ctx)
+                AutoInstall.sync(ctx)
+            }, subtitle = "Over Wi-Fi, once you have been out of Velo for 10 minutes", enabled = automatic, tag = "updates-auto-install")
+            // Android asks this of every app that installs one, itself included.
+            if (automatic && autoInstall && !mayInstall) {
+                Text("Android has to allow Velo to install its updates.", Modifier.padding(bottom = space.s4).testTag("updates-auto-install-blocked"),
+                    style = VeloTheme.type.caption, color = c.secondary)
+                VeloButton("Allow in Android settings", {
+                    if (!openInstallSettings(ctx)) notice = UpdateNotice("Allow Velo to install apps in Android settings.", failed = true)
+                }, Modifier.heightIn(min = MinTouch), kind = ButtonKind.Text, icon = rememberVectorPainter(Icons.AutoMirrored.Filled.OpenInNew), iconAtEnd = true,
+                    tag = "updates-allow-install")
+            }
             GroupDivider()
             SwitchRow("Notify me about updates", enabled, { on ->
                 if (on && Build.VERSION.SDK_INT >= 33 && !allowed()) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -241,6 +260,12 @@ private fun openNotificationSettings(context: Context): Boolean = try {
     context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
     true
 } catch (_: ActivityNotFoundException) { false }
+
+/** Opens Android's settings for installs from this app; false when nothing on the phone takes them. */
+private fun openInstallSettings(context: Context): Boolean = try {
+    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+    true
+} catch (_: Exception) { false }
 
 /** What a check brings back: the channel's latest release, those newer than this build, and the checked APK of the first of them. */
 private class ChannelReleases(val latest: AppRelease?, val newer: List<AppRelease>, val apk: File?)
@@ -515,8 +540,7 @@ private fun ChannelRelease(controller: UpdateController, host: SettingsHost, ins
                         } else {
                             installation.clearFinished()
                             controller.say(UpdateNotice("Allow installs from this app, then return and tap Install update."))
-                            try { ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))) }
-                            catch (_: Exception) { controller.say(UpdateNotice("Allow Velo to install apps in Android settings.", failed = true)) }
+                            if (!openInstallSettings(ctx)) controller.say(UpdateNotice("Allow Velo to install apps in Android settings.", failed = true))
                         }
                     }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, enabled = !controller.busy && !installing, tag = "download-update-button")
                 }

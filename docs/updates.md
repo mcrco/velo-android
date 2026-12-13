@@ -4,7 +4,9 @@ If you have Velo v2.9.17 or an earlier build tied to the old private repository,
 
 Open **Settings → About → Updates** to check for new versions or enable update notifications. Stable (the default) offers stable Velo releases only. Preview also includes preview builds; Edge adds experimental builds on top of both. Switching channels never downgrades the installed app.
 
-Background checks run roughly every 12 hours when connected. They never download or install an APK. To update Velo, choose **Download update**, then **Install update**. Velo verifies the APK digest, package, version and signing certificate before installation.
+With **Install updates automatically** on (the default), Velo looks for a release about every 6 hours and each time you have been out of the app for 10 minutes, on a network that is not metered. It downloads the release and has Android install it, but only while Velo has been off screen for 10 minutes, with no message or draft unsent, no upload or notification answer under way and no port forwarded: installing ends the app. If Velo was connected in the background, it connects again after the update, so notifications keep coming. Android 11, and a newer Android that wants a confirmation, leave the update to you, and a notification says that it is ready. The first time, Android has to allow Velo to install apps; the page has a button for that.
+
+The check behind **Notify me about updates** runs roughly every 12 hours and only notifies. To update Velo yourself, choose **Download update**, then **Install update**. Either way Velo verifies the APK digest, package, version and signing certificate before installation.
 
 If Android asks whether Velo may install apps from this source, allow it, return to Velo and tap **Install update** again. On Android 12 and later, that tap normally installs the update without a second confirmation. Android 11 still asks you to confirm, as will newer versions if the system requires it.
 

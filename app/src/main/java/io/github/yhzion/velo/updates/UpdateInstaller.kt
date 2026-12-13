@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val MAX_APK_BYTES = 256L * 1024 * 1024
+/** The download under way. */
+private const val PARTIAL = "download.partial.apk"
 private val sha256Hex = Regex("[0-9a-f]{64}")
 
 /** Where [UpdateInstaller.verifiedUpdate] sends the bytes it reads of a cached APK to check its checksum. */
@@ -87,8 +89,18 @@ object UpdateInstaller {
         return size
     }
 
-    /** Called only for an explicit Install update. Android owns the session after commit. */
-    internal suspend fun install(context: Context, file: File, release: AppRelease, result: IntentSender) = withContext(Dispatchers.IO) {
+    /** Deletes the downloaded APKs but [file]: each is some 60 MB, and one is of use. By name: [updateTarget]'s path has its links resolved. */
+    internal fun keepOnly(context: Context, file: File?) {
+        File(context.cacheDir, "updates").listFiles()?.forEach { if (it.isFile && it.name != file?.name && it.name != PARTIAL) it.delete() }
+    }
+
+    /**
+     * For an explicit Install update, or for [AutoInstall], which has [mayCommit] say at the last moment whether it still
+     * may. Android owns the session after commit.
+     */
+    internal suspend fun install(
+        context: Context, file: File, release: AppRelease, result: IntentSender, mayCommit: suspend () -> Boolean = { true },
+    ) = withContext(Dispatchers.IO) {
         requireArm64Device()
         val size = requireCachedUpdate(context, file, release)
         check(context.packageManager.canRequestPackageInstalls()) { "Velo is not allowed to install updates." }
@@ -107,8 +119,10 @@ object UpdateInstaller {
                     session.fsync(output)
                 }
                 ensureActive()
-                session.commit(result)
-                committed = true
+                if (mayCommit()) {
+                    session.commit(result)
+                    committed = true
+                }
             }
         } finally {
             if (!committed) installer.abandonSession(id)
@@ -148,7 +162,7 @@ internal fun requireUpdatePath(cache: File, file: File, release: AppRelease) {
 
 /** Must run under the single writer lock. PackageManager expects even the staging file to end in .apk. */
 internal fun stageUpdate(target: File, writeAndVerify: (File) -> Unit) {
-    val partial = File(requireNotNull(target.parentFile), "download.partial.apk")
+    val partial = File(requireNotNull(target.parentFile), PARTIAL)
     Files.deleteIfExists(partial.toPath())
     check(partial.createNewFile()) { "Cannot stage the update." }
     try {

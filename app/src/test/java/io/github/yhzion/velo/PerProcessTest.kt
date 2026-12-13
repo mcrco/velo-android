@@ -31,6 +31,22 @@ class PerProcessTest {
     }
 
     @Test
+    fun whatAnUpdateConnectedInTheBackgroundGoesOverToTheFirstActivity() {
+        val f = Process()
+        assertEquals("looking makes none", null, f.shared.current)
+        val app = Any()
+        val controller = f.shared.acquire(app)
+        assertSame(controller, f.shared.current)
+
+        val activity = Any()
+        assertSame(controller, f.shared.acquire(activity))
+        f.shared.release(app, forGood = false)
+        assertEquals(emptyList<Controller>(), f.destroyed)
+        f.shared.release(activity, forGood = true)
+        assertEquals(listOf(controller), f.destroyed)
+    }
+
+    @Test
     fun aRecreatedActivityFindsTheSameController() {
         val f = Process()
         val old = Any()
