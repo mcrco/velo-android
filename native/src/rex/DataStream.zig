@@ -272,7 +272,7 @@ pub const DataStream = struct {
     woken: bool = false,
     /// True once the current stream's snapshot is in the pane.
     restored: std.atomic.Value(bool) = .init(false),
-    /// A restored snapshot with data received on the current socket (not a held preview).
+    /// A restored snapshot whose stream the current socket brings or goes on with (not a held preview).
     live_snapshot: std.atomic.Value(bool) = .init(false),
     /// Restart calls observed by host tests.
     restarts: std.atomic.Value(u32) = .init(0),
@@ -526,6 +526,10 @@ pub const DataStream = struct {
                     st.nonce = w.nonce;
                     st.consumer.begin(w.nonce);
                     self.restored.store(false, .release);
+                } else if (st.consumer.restored) {
+                    // The server goes on with the stream the pane holds. A program that waits for the person
+                    // says nothing until it is written to, so its silence must not keep it from being live.
+                    self.markLive();
                 }
             },
             .reject => |reason| switch (afterReject(reason, resuming)) {
@@ -561,12 +565,17 @@ pub const DataStream = struct {
             }
             if (st.consumer.restored) {
                 self.restored.store(true, .release);
-                self.lock.lock();
-                if (!self.woken and !self.stopping.load(.acquire)) self.live_snapshot.store(true, .release);
-                self.lock.unlock();
+                self.markLive();
                 self.pollTitle(st);
             }
         }
+    }
+
+    /// The pane shows the program as it is on the current connection, unless that one is to end.
+    fn markLive(self: *DataStream) void {
+        self.lock.lock();
+        defer self.lock.unlock();
+        if (!self.woken and !self.stopping.load(.acquire)) self.live_snapshot.store(true, .release);
     }
 
     /// `Conn.Watch.connected`: the connection being made is noted, so that `stop` and
