@@ -202,6 +202,8 @@ pub const Lock = if (is_wasm) struct {
     /// Waits as `wait`, until `deadline_ns` on the monotonic clock (`monoNow`), which a step of
     /// the wall clock does not move. True when the deadline passed without a signal.
     pub fn waitUntil(l: *Lock, deadline_ns: i128) bool {
+        // macOS, where only the host steps run, has no pthread_cond_clockwait: the rest of the wait by its wall clock.
+        if (builtin.target.os.tag.isDarwin()) return l.timedWait(@intCast(@max(deadline_ns - monoNow(), 0)));
         const at = @max(deadline_ns, 0);
         const ts: std.c.timespec = .{ .sec = @intCast(@divFloor(at, std.time.ns_per_s)), .nsec = @intCast(@mod(at, std.time.ns_per_s)) };
         return pthread_cond_clockwait(&l.cv, &l.m, .MONOTONIC, &ts) == .TIMEDOUT;

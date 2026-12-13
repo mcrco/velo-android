@@ -699,7 +699,8 @@ fn configureSocket(fd: std.posix.socket_t) void {
         // A phone changes networks without the peer noticing. Probe an idle
         // connection after 30 s, every 10 s, and fail a blocked read after 3 misses.
         .{ .level = posix.SOL.SOCKET, .name = posix.SO.KEEPALIVE, .value = 1 },
-        .{ .level = posix.IPPROTO.TCP, .name = posix.TCP.KEEPIDLE, .value = 30 },
+        // macOS, where only the host steps run, has its own name for it.
+        .{ .level = posix.IPPROTO.TCP, .name = if (@hasDecl(posix.TCP, "KEEPIDLE")) posix.TCP.KEEPIDLE else posix.TCP.KEEPALIVE, .value = 30 },
         .{ .level = posix.IPPROTO.TCP, .name = posix.TCP.KEEPINTVL, .value = 10 },
         .{ .level = posix.IPPROTO.TCP, .name = posix.TCP.KEEPCNT, .value = 3 },
     };

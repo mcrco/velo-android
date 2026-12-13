@@ -309,6 +309,9 @@ fn ghosttyDep(
         .target = target,
         .optimize = optimize,
         .@"emit-lib-vt" = true,
+        // Only the library is built. Left out, an Android target means the GTK app, whose system
+        // libraries a macOS host does not have, and the build stops while it is configured.
+        .@"app-runtime" = .none,
     });
 }
 

@@ -25,7 +25,12 @@ if [[ -z $ndk ]]; then
 	sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 	ndk=$(ls -d "$sdk"/ndk/*/ 2>/dev/null | sort -V | tail -1)
 fi
-cc=${ndk%/}/toolchains/llvm/prebuilt/linux-x86_64/bin/$clang
+# The NDK names its macOS tools darwin-x86_64 on Apple silicon too (they are universal).
+case $(uname -s) in
+Darwin) host=darwin-x86_64 ;;
+*) host=linux-x86_64 ;;
+esac
+cc=${ndk%/}/toolchains/llvm/prebuilt/$host/bin/$clang
 [[ -x $cc ]] || { echo "Android NDK clang not found: $cc" >&2; exit 1; }
 
 cd "$here"
