@@ -28,6 +28,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import io.github.yhzion.velo.core.remoteWithUrl
+import io.github.yhzion.velo.ui.LocalPhoneBar
+import io.github.yhzion.velo.ui.PhoneBarBelowDp
 import io.github.yhzion.velo.ui.ConnectRemoteDialog
 import io.github.yhzion.velo.ui.FoldInfo
 import io.github.yhzion.velo.ui.LocalMacroKeys
@@ -251,7 +253,7 @@ class MainActivity : ComponentActivity() {
                     opening = null
                 },
             )
-            else -> CompositionLocalProvider(LocalMacroKeys provides app.settings.macros) {
+            else -> CompositionLocalProvider(LocalMacroKeys provides app.settings.macros, LocalPhoneBar provides true) {
                 Workspace(app, conn, input, fold, gate, notificationLaunches, settingsOpen = settings,
                     onSettings = { link -> openSettings(link?.asText()) }, onTailscale = { tailscale = true })
             }
@@ -274,14 +276,18 @@ class MainActivity : ComponentActivity() {
         SystemSettings.Global.getFloat(contentResolver, SystemSettings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
     /**
-     * Full screen on both displays: status and navigation bars stay hidden until swiped in.
+     * Full screen on both displays: status and navigation bars stay hidden until swiped in. A narrow window keeps its
+     * status bar: the rail that shows the time and the battery elsewhere is not there ([hasPhoneBar]).
      * Called again on every fold change, since the system may bring the bars back then, and
      * whenever the window gets the focus ([onWindowFocusChanged]).
      */
     private fun hideSystemBars() {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
+        if (resources.configuration.screenWidthDp < PhoneBarBelowDp) {
+            c.hide(WindowInsetsCompat.Type.navigationBars())
+            c.show(WindowInsetsCompat.Type.statusBars())
+        } else c.hide(WindowInsetsCompat.Type.systemBars())
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

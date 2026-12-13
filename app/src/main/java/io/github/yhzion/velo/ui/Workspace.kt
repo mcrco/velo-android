@@ -370,7 +370,10 @@ internal fun Workspace(
     // The margins really used around the row: the width left beside the sidebar depends on them.
     val sizes = VeloTheme.sizes
     val compactStyle = s.paneStyle == "compact"
-    val (gap, outerY, outerX) = workspaceMargins(VeloTheme.uiSize, compactStyle, compact, density.density)
+    // A narrow window has a bar over the panes and no rail beside them, and no margins either ([WorkspaceBar]).
+    val phoneBar = hasPhoneBar(LocalPhoneBar.current, config.screenWidthDp, fold.tabletop)
+    val (gap, outerY, outerX) = if (phoneBar) WorkspaceMargins(sizes.gapCompact, 0.dp, 0.dp)
+        else workspaceMargins(VeloTheme.uiSize, compactStyle, compact, density.density)
     // Where the open sidebar covers the panes: on a small window, and where it would leave them too narrow,
     // unless the user docked it beside them where there is room for both (the unfolded screen upright).
     val fit = sidebarFit(s.sidebarDocked, gap, outerX)
@@ -1099,7 +1102,7 @@ internal fun Workspace(
     }
 
     // Edge to edge: keep panes, key bar and rail clear of the soft keyboard and system bars.
-    WorkspaceRow(railOnLeft, gap,
+    WorkspaceRow(railOnLeft, gap, onTop = phoneBar, modifier =
         Modifier.testTag("screen-workspace").fillMaxSize()
             // The Initial pass sees every event before a child consumes it. Outside the insets and the outer margin,
             // pressedNow says whether any finger is down now on the whole window, the system bars and the margin too.
@@ -1108,7 +1111,7 @@ internal fun Workspace(
                     while (true) pressedNow = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
                 }
             }
-            .background(backdrop.surface).windowInsetsPadding(WindowInsets.screenSafeDrawing)
+            .background(if (phoneBar) VeloTheme.colors.chrome.surface else backdrop.surface).windowInsetsPadding(WindowInsets.screenSafeDrawing)
             .padding(horizontal = outerX, vertical = outerY)
             // Inside them, any finger that lands on the panes, the key bar or the rail raises the count, whatever
             // else is on the glass.
@@ -1368,13 +1371,13 @@ internal fun Workspace(
                                             conn.op("focus", "block" to block)
                                         }
                                     })
-                                if (chatShown && chatPane != null && window != null) ShownChat(conn, chatPane, window, connected, hostLabel, radius, chatField,
+                                if (chatShown && chatPane != null && window != null) ShownChat(conn, chatPane, window, connected, hostLabel, if (phoneBar) 0.dp else radius, chatField, header = !phoneBar,
                                     onTerminal = { conn.chatPanes.choose(chatPane.block, false) },
                                     onPane = { block -> if (conn.connected) { notification?.leave?.invoke(); conn.op("focus", "block" to block) } },
                                     onReconnect = { app.reconnect(conn) },
                                     isCurrent = { notification?.canUsePane() != false && app.active === conn && app.removed == null && conn.state.showsComposerPane(chatPane.session, chatPane.block) })
                                 // The way back to the chat, at the pane area's corner: the terminal has no header to put it in.
-                                else if (chatAgent != null && chatPane == null && focused != null && !overviewVisible && connected) GlassIconButton(
+                                else if (!phoneBar && chatAgent != null && chatPane == null && focused != null && !overviewVisible && connected) GlassIconButton(
                                     Icons.Default.Forum, "Show the chat", { conn.chatPanes.choose(focused, true) },
                                     Modifier.align(Alignment.TopEnd).padding(top = PaneHandleStrip, end = sizes.gap).testTag("show-chat"))
                             }
@@ -1445,7 +1448,8 @@ internal fun Workspace(
                         captionGaveWayUnderHinge, it.size.height / density.density, captionRoom.intValue / density.density)
                 })
                 // The chat's header says what the caption does.
-                if (!chatShown) CaptionPlace({ squeezed && captionGaveWay || hingeSqueezed && captionGaveWayUnderHinge }) {
+                // So does the phone's bar, but for the minimap of a zoomed pane.
+                if (!chatShown && (!phoneBar || window?.zoomed != null || openLocalView != null)) CaptionPlace({ squeezed && captionGaveWay || hingeSqueezed && captionGaveWayUnderHinge }) {
                     ShownCaption(conn, connected, host = hostLabel,
                         modifier = Modifier.onSizeChanged { captionRoom.intValue = it.height }.then(captionSlot(gap)),
                         compact = compactStyle, notification = notification,
@@ -1608,6 +1612,34 @@ internal fun Workspace(
         }
         },
     ) {
+        // The focused pane's menu, at the button of the rail or of the bar that opens it.
+        val focusedMenu: @Composable () -> Unit = {
+            if (window != null && focused != null) {
+                PaneMenu(window, railTarget ?: focused, onDismiss = { railMenuFor = null }, conn = conn,
+                    onCopyMode = { copyModeFor = it },
+                    onAutoSplit = ::autoSplit, onFind = ::openSearch, onNotifications = ::editAlerts, onCompose = ::openComposer,
+                    onClose = ::askToCloseFromPaneMenu, onCloseOthers = ::askToCloseOtherPanes, showing = ::showing, expanded = railTarget != null, onMoveToTab = ::pickPlaceFor,
+                    onMoveToNewTab = ::moveToNewTab, beforePaste = input::finishCompositionBeforePaste, onForwardPort = ::forwardPortFor, onRename = ::renamePane)
+            }
+        }
+        // The sidebar that covers the panes has the way back of its own.
+        if (phoneBar && panesHidden) return@WorkspaceRow
+        if (phoneBar) {
+            val host = activeRemote?.label?.ifEmpty { null } ?: hostName(state)
+            val words = barWords(conn, window, chatPane, connected, host, mark)
+            val drawn = overviewVisible && !overview.wheel
+            return@WorkspaceRow WorkspaceBar(if (drawn) "All tabs" else words.title, if (drawn) host else words.status, words.waits && !drawn, mark, remoteName, notice?.text,
+                onReconnect = { app.reconnect(conn) }, fix = notice?.fix, onCopyCommand = ::copyFix,
+                overviewOpen = drawn, keepScreenOn = s.keepScreenOn, keyboard = keyboard,
+                keyboardAvailable = activeSearch == null && !copyModeSearching && (canType || keyboard),
+                chat = if (chatAgent == null) null else chatShown, siblings = if (chatShown && window != null && focused != null) chatSiblings(window, focused) else emptyList(),
+                menuEnabled = focused != null,
+                onSidebar = { sidebar = true; haptic() }, onOverview = showing { overview.toggle(); haptic() },
+                onKeepScreenOn = { s.saveKeepScreenOn(!s.keepScreenOn); haptic() }, onKeyboard = { toggleKeyboard(); haptic() },
+                onChat = { show -> focused?.let { conn.chatPanes.choose(it, show) } },
+                onPane = { block -> if (conn.connected) { notification?.leave?.invoke(); conn.op("focus", "block" to block) } },
+                onMenu = { railMenuFor = focused }, menu = focusedMenu)
+        }
         // The rail's window wheel turns through every tab of every session of every connected remote (#510). While the
         // wheel is closed its windows name only the shown session's tabs (#525): a tab of another session stands as its
         // place alone, its name and tile built when the wheel opens ([namedWheelWindows], in onOpen below). Nothing
@@ -1658,15 +1690,7 @@ internal fun Workspace(
                 if (panesHidden) overview.open() else overview.toggle()
                 haptic()
             },
-            menu = {
-                if (window != null && focused != null) {
-                    PaneMenu(window, railTarget ?: focused, onDismiss = { railMenuFor = null }, conn = conn,
-                        onCopyMode = { copyModeFor = it },
-                        onAutoSplit = ::autoSplit, onFind = ::openSearch, onNotifications = ::editAlerts, onCompose = ::openComposer,
-                        onClose = ::askToCloseFromPaneMenu, onCloseOthers = ::askToCloseOtherPanes, showing = ::showing, expanded = railTarget != null, onMoveToTab = ::pickPlaceFor,
-                        onMoveToNewTab = ::moveToNewTab, beforePaste = input::finishCompositionBeforePaste, onForwardPort = ::forwardPortFor, onRename = ::renamePane)
-                }
-            },
+            menu = focusedMenu,
             strip = {
                 // The free strip (#304): a plain drag scrolls the focused pane as a finger on it would; a long press turns
                 // a wheel of every tab over the overview's drum (#510), and the tab in front when the finger lifts is shown,
@@ -2121,7 +2145,7 @@ private fun ShownCaption(
  */
 @Composable
 private fun ShownChat(
-    conn: HostConnection, chat: ChatPane, window: WindowInfo, connected: Boolean, host: String, radius: Dp, field: androidx.compose.ui.focus.FocusRequester,
+    conn: HostConnection, chat: ChatPane, window: WindowInfo, connected: Boolean, host: String, radius: Dp, field: androidx.compose.ui.focus.FocusRequester, header: Boolean,
     onTerminal: () -> Unit, onPane: (String) -> Unit, onReconnect: () -> Unit, isCurrent: () -> Boolean,
 ) {
     val heading by remember(conn, chat, window.id, host) {
@@ -2132,14 +2156,40 @@ private fun ShownChat(
             ChatHeading(title, host, block?.activity.orEmpty(), block?.statusSummary.orEmpty())
         }
     }
-    val panes = tabBlocks(window)
-    val siblings = remember(panes, chat.block) { if (panes.size < 2) emptyList() else panes.filter { it != chat.block }.map { ChatSibling(it, paneLabel(panes, it) ?: "Pane") } }
+    val siblings = chatSiblings(window, chat.block)
     val links = LocalLinkTaps.current
     key(chat) {
         ChatView(chat, heading, connected, siblings, field, isCurrent, onTerminal, onPane, onReconnect,
             onLink = { target, shown -> linkTap(chatLink(target, shown))?.let { tap -> links.tap(conn, chat.block, tap) { conn.error = "Velo cannot open this link." } } },
-            modifier = Modifier.fillMaxSize().clip(rounded(radius)))
+            modifier = Modifier.fillMaxSize().clip(rounded(radius)), header = header)
     }
+}
+
+/** The other panes of the [window] a chat covers. */
+@Composable
+private fun chatSiblings(window: WindowInfo, block: String): List<ChatSibling> {
+    val panes = tabBlocks(window)
+    return remember(panes, block) { if (panes.size < 2) emptyList() else panes.filter { it != block }.map { ChatSibling(it, paneLabel(panes, it) ?: "Pane") } }
+}
+
+/** The [WorkspaceBar]'s title and the line under it: of the shown tab, its program and the [host]. Read apart from [Workspace], as [ShownChat] does. */
+private data class BarWords(val title: String, val status: String, val waits: Boolean)
+
+@Composable
+private fun barWords(conn: HostConnection, window: WindowInfo?, chat: ChatPane?, connected: Boolean, host: String, mark: ConnectionMark): BarWords {
+    val words by remember(conn, window?.id, chat, connected, host, mark) {
+        derivedStateOf {
+            val now = conn.state
+            val title = now.windows.firstOrNull { it.id == window?.id }?.let { tabTitle(now, it) }.orEmpty()
+            val waits = connected && chat?.prompt != null
+            val state = if (chat == null) mark.word.takeIf { !connected } else {
+                val activity = now.blocks[chat.block]?.activity.orEmpty()
+                chatStateWord(connected, waits, chat.prompt == null && (chat.working || activity == "working"), activity)
+            }
+            BarWords(title.ifEmpty { chat?.agent?.label ?: host }, listOfNotNull(state, host.takeIf { title.isNotEmpty() }).joinToString(" · "), waits)
+        }
+    }
+    return words
 }
 
 /**
@@ -2189,12 +2239,13 @@ private fun ShownMinimizedPanes(
  * the layout direction it is in.
  *
  * The rail is composed in one place whichever side it is on, and only placed at the other edge when it moves: the
- * same rail moves, with what it remembers (the battery and the network it registered, its scroll, an open popover)
+ * [onTop], what is in the rail's place lies over the row and as wide as it: the phone's [WorkspaceBar].
+ * The same rail moves, with what it remembers (the battery and the network it registered, its scroll, an open popover)
  * and a gesture in progress on it (a finger holding the wheel), as the panes beside it keep theirs.
  */
 @Composable
 internal fun WorkspaceRow(
-    railOnLeft: Boolean, gap: Dp, modifier: Modifier, content: @Composable RowScope.() -> Unit, rail: @Composable () -> Unit,
+    railOnLeft: Boolean, gap: Dp, modifier: Modifier, onTop: Boolean = false, content: @Composable RowScope.() -> Unit, rail: @Composable () -> Unit,
 ) {
     val direction = LocalLayoutDirection.current
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -2204,6 +2255,13 @@ internal fun WorkspaceRow(
         }, modifier) { (railPart, rowPart), constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val railPlaced = railPart.measure(loose)
+            if (onTop) {
+                val under = rowPart.measure(constraints.copy(minHeight = 0, maxHeight = (constraints.maxHeight - railPlaced.height).coerceAtLeast(0)))
+                return@Layout layout(constraints.maxWidth, constraints.maxHeight) {
+                    railPlaced.place(0, 0)
+                    under.place(0, railPlaced.height)
+                }
+            }
             val space = gap.roundToPx()
             // The row takes the width the rail and the gap leave, as the rail's siblings in a row did.
             val rowWidth = (constraints.maxWidth - railPlaced.width - space).coerceAtLeast(0)

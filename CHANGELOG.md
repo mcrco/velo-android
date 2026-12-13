@@ -4,6 +4,20 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.39.1 - 2026-12-12
+
+### Changed
+
+- Phone: an upright phone has a slim bar at the top in place of the rail at the side, so chats and terminals use the whole width. The time and battery show again.
+- Phone: pane options, all tabs and keep screen on are in the bar's ⋮ menu. Sideways and on large screens the rail stays.
+- Chat: text has more room and even lines, tool calls stand back as small print, and tables wrap to fit the screen.
+
+### Fixed
+
+- Chat: conversations of newer versions of Antigravity (agy) open. They said that there was no conversation to show.
+- Chat: a computer that got a new name or address is said to be out of reach, with a way to reconnect, instead of an empty chat.
+- Chat: the words in the empty message box are centered.
+
 ## 2.39.0 - 2026-12-12
 
 ### Added

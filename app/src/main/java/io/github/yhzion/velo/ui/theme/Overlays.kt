@@ -151,9 +151,12 @@ internal fun OverlayHost(
             window.setDimAmount(0f)
             // A pane menu takes key focus but never edits text. Keep the IME attached to the terminal below.
             if (keepImeTarget) window.addFlags(FLAG_ALT_FOCUSABLE_IM)
-            val bars = WindowInsetsCompat.Type.systemBars()
-            val shown = activity?.window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }?.isVisible(bars) ?: true
-            if (!shown) WindowCompat.getInsetsController(window, view).run {
+            // The bars the window under it hides, each on its own: a phone keeps its status bar and hides the other, and
+            // what is under a menu must not move as it opens.
+            val insets = activity?.window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }
+            val bars = listOf(WindowInsetsCompat.Type.statusBars(), WindowInsetsCompat.Type.navigationBars())
+                .filter { insets?.isVisible(it) == false }.fold(0) { all, bar -> all or bar }
+            if (bars != 0) WindowCompat.getInsetsController(window, view).run {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(bars)
             }

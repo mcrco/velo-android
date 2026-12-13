@@ -245,18 +245,24 @@ private fun ConnectionStatus(mark: ConnectionMark, icon: String, remote: String,
             contentAlignment = Alignment.Center) {
             ConnectionMarkIcon(mark, icon, size = 22.rd)
         }
-        VeloPopover(open, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = VeloTheme.sizes.menuMinWidth)) {
-            Text(remote, color = VeloTheme.surface.text, style = VeloTheme.type.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val tint = when (mark.level) {
-                ConnectionLevel.Up -> VeloTheme.surface.ok
-                ConnectionLevel.Busy -> VeloTheme.surface.warning
-                ConnectionLevel.Down -> VeloTheme.surface.danger
-            }
-            Text(mark.word, color = tint, style = VeloTheme.type.caption)
-            failure?.let { Text(it, color = VeloTheme.surface.secondary, style = VeloTheme.type.caption) }
-            if (mark.canReconnect) MenuItem("Reconnect", { open = false; onReconnect() }, icon = Icons.Default.Refresh)
-            if (fix != null) MenuItem(COPY_COMMAND, { open = false; onCopyCommand() }, icon = Icons.Default.ContentCopy)
+        ConnectionPopover(open, { open = false }, mark, remote, failure, onReconnect, fix, onCopyCommand)
+    }
+}
+
+/** What [ConnectionStatus] and the [WorkspaceBar]'s title open: the [remote], how its connection is, and what can be done for it. */
+@Composable
+internal fun ConnectionPopover(open: Boolean, onDismiss: () -> Unit, mark: ConnectionMark, remote: String, failure: String?, onReconnect: () -> Unit, fix: String?, onCopyCommand: () -> Unit) {
+    VeloPopover(open, onDismissRequest = onDismiss, modifier = Modifier.widthIn(min = VeloTheme.sizes.menuMinWidth)) {
+        Text(remote, color = VeloTheme.surface.text, style = VeloTheme.type.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val tint = when (mark.level) {
+            ConnectionLevel.Up -> VeloTheme.surface.ok
+            ConnectionLevel.Busy -> VeloTheme.surface.warning
+            ConnectionLevel.Down -> VeloTheme.surface.danger
         }
+        Text(mark.word, color = tint, style = VeloTheme.type.caption)
+        failure?.let { Text(it, color = VeloTheme.surface.secondary, style = VeloTheme.type.caption) }
+        if (mark.canReconnect) MenuItem("Reconnect", { onDismiss(); onReconnect() }, icon = Icons.Default.Refresh)
+        if (fix != null) MenuItem(COPY_COMMAND, { onDismiss(); onCopyCommand() }, icon = Icons.Default.ContentCopy)
     }
 }
 

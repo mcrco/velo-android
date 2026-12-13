@@ -37,4 +37,32 @@ class ReaderTest {
         assertEquals(1, log.items.filterIsInstance<UserMessage>().last().images)
         assertEquals("a.txt", log.items.filterIsInstance<ToolRun>().single().calls.single().result)
     }
+
+    private val agySession = "66666666-7777-8888-9999-000000000000"
+
+    /** agy's folder with one conversation, whose log, which this process holds open as agy does, has [lines]. */
+    private fun agy(vararg lines: String, held: () -> Unit) {
+        val root = home.newFolder(".gemini", "antigravity-cli")
+        val logs = File(root, "brain/$agySession/.system_generated/logs").apply { mkdirs() }
+        File(logs, "transcript_full.jsonl").writeText("""{"type":"USER_INPUT","step_index":0,"content":"<USER_REQUEST>Hello</USER_REQUEST>"}""" + "\n")
+        val log = File(root, "log/cli-20261212_165718.log").apply { parentFile!!.mkdirs() }
+        log.writeText(lines.joinToString("") { "$it\n" })
+        log.inputStream().use { held() }
+    }
+
+    @Test fun anAgyThatHoldsNoLockIsFoundByItsLog() {
+        val other = "11111111-2222-3333-4444-555555555555"
+        agy("I1212 16:57:25.765947     796 server.go:1451] Starting conversation update stream for $other",
+            "I1212 16:57:44.678304     804 server.go:1518] Stream goroutine exited for $other, sending completion signal",
+            "I1212 16:57:44.679409     832 server.go:1451] Starting conversation update stream for $agySession") {
+            val log = read("agy", "")
+            assertEquals(agySession, log.session)
+            assertEquals("Hello", (log.items.single() as UserMessage).text)
+        }
+    }
+
+    @Test fun anAgyThatLeftItsConversationHasNothingSaidYet() =
+        agy("I1 1 server.go:1451] Starting conversation update stream for $agySession", "I1 1 server.go:1518] Stream goroutine exited for $agySession, sending completion signal") {
+            assertEquals(ChatMissing.NotStarted, read("agy", "").missing)
+        }
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
@@ -73,7 +74,10 @@ private object CodeColors {
 
 /** The style of a reply's running text: the app's body with the line height of text that is read, not of a control's label. */
 @Composable
-internal fun chatBody(): TextStyle = VeloTheme.type.body.let { it.copy(lineHeight = it.fontSize * 1.45f, lineHeightStyle = null) }
+internal fun chatBody(): TextStyle = VeloTheme.type.body.let { it.copy(lineHeight = it.fontSize * 1.5f, lineHeightStyle = EvenLines) }
+
+/** Each line's room half above and half under its letters, the first and the last line's too: one line then stands in the middle of its box. */
+private val EvenLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 @Composable
 internal fun chatMono(): TextStyle = VeloTheme.type.caption.let { it.copy(fontFamily = FontFamily.Monospace, lineHeight = it.fontSize * 1.4f, lineHeightStyle = null) }
@@ -174,6 +178,28 @@ internal fun CodeBlock(text: String, language: String, modifier: Modifier = Modi
 /** The widest a table's column is: longer text goes on under it. */
 private val ColumnMost = 260.dp
 
+/** The narrowest a column gets so that its table needs no scrolling; a table of more columns than fit so keeps its widths and scrolls. */
+private val ColumnLeast = 88.dp
+
+/**
+ * The widths of a table's columns that wish for [wanted] in [room]: as wished where they fit. Else the widest give way
+ * down to one common width, so that the narrow ones keep their words whole; null when that would be less than [least].
+ */
+internal fun fittedColumns(wanted: List<Int>, room: Int, least: Int): List<Int>? {
+    if (wanted.sum() <= room) return wanted
+    var left = room
+    var wide = wanted.size
+    // From the narrowest up: each takes its wish while that is no more than an equal part of what is left.
+    for (w in wanted.sorted()) {
+        if (w > left / wide) break
+        left -= w
+        wide--
+    }
+    val most = left / wide
+    if (most < least) return null
+    return wanted.map { minOf(it, most) }
+}
+
 @Composable
 private fun Table(t: MdBlock.Table, onLink: (String, Boolean) -> Unit, style: TextStyle) {
     val c = VeloTheme.surface
@@ -183,8 +209,9 @@ private fun Table(t: MdBlock.Table, onLink: (String, Boolean) -> Unit, style: Te
     val columns = t.header.size
     if (columns == 0) return
     val cell = style.copy(fontSize = VeloTheme.type.value.fontSize, lineHeight = VeloTheme.type.value.fontSize * 1.4f)
-    Box(Modifier.clip(shape).border(edge, c.divider, shape).horizontalScroll(rememberScrollState())) {
-        Layout(content = {
+    BoxWithConstraints {
+        val room = constraints.maxWidth
+        Box(Modifier.clip(shape).border(edge, c.divider, shape).horizontalScroll(rememberScrollState())) { Layout(content = {
             for ((r, row) in (listOf(t.header) + t.rows).withIndex()) for ((i, text) in row.withIndex()) {
                 val align = when (t.aligns.getOrElse(i) { MdAlign.Start }) {
                     MdAlign.Start -> TextAlign.Start
@@ -197,7 +224,8 @@ private fun Table(t: MdBlock.Table, onLink: (String, Boolean) -> Unit, style: Te
             }
         }) { cells, _ ->
             val rows = cells.chunked(columns)
-            val widths = IntArray(columns) { i -> rows.maxOf { it[i].maxIntrinsicWidth(Constraints.Infinity) }.coerceAtMost(ColumnMost.roundToPx()) }
+            val whole = List(columns) { i -> rows.maxOf { it[i].maxIntrinsicWidth(Constraints.Infinity) } }
+            val widths = fittedColumns(whole, room, ColumnLeast.roundToPx()) ?: whole.map { it.coerceAtMost(ColumnMost.roundToPx()) }
             val heights = rows.map { row -> row.withIndex().maxOf { (i, m) -> m.minIntrinsicHeight(widths[i]) } }
             val placed = rows.mapIndexed { r, row -> row.mapIndexed { i, m -> m.measure(Constraints.fixed(widths[i], heights[r])) } }
             layout(widths.sum(), heights.sum()) {
@@ -211,7 +239,7 @@ private fun Table(t: MdBlock.Table, onLink: (String, Boolean) -> Unit, style: Te
                     y += heights[r]
                 }
             }
-        }
+        } }
     }
 }
 

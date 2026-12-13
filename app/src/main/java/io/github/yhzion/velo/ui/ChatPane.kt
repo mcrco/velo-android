@@ -37,6 +37,9 @@ internal class SentMessage(val text: String, val files: List<String>, val sessio
 /** What the chat view has of a pane's conversation. */
 internal enum class ChatPhase { Opening, Live, Failed }
 
+/** The ends of a conversation (`VeloCore.chatFollow`) that say something of the agent or its machine; any other is of the way there. */
+private val ReaderEnds = setOf("OK", "Canceled", "AgentGone", "UnknownAgent", "ServerRefused", "BadAnswer")
+
 /** The chats of one connection, kept while other panes are shown: coming back to one shows it at once. Main thread. */
 internal class ChatPanes {
     private val panes = object : LinkedHashMap<String, ChatPane>(16, 0.75f, true) {
@@ -65,6 +68,12 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
     var log by mutableStateOf<ChatLog?>(null)
         private set
     var phase by mutableStateOf(ChatPhase.Opening)
+        private set
+    /**
+     * The machine answers, but no new connection to it can be made for the conversation: it does not change any more. So
+     * it goes when the machine has got another name on the tailnet, while the connection made to the old one lives on.
+     */
+    var unreachable by mutableStateOf(false)
         private set
     /** The menu the program shows, and what went wrong with the last answer to it. */
     var prompt by mutableStateOf<ScreenPrompt?>(null)
@@ -98,6 +107,7 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
         val before = log
         log = next
         phase = ChatPhase.Live
+        unreachable = false
         // Each new message of the person takes the place of the oldest one that was sent from here.
         sent.removeAll { it.session != next.session && it.session.isNotEmpty() }
         if (sent.isEmpty()) return
@@ -111,6 +121,7 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
      */
     suspend fun follow(script: String): Nothing = coroutineScope {
         var pause = FIRST_PAUSE_MS
+        var failures = 0
         while (true) {
             val begun = SystemClock.uptimeMillis()
             var chat = 0L
@@ -128,6 +139,9 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
             // A reader that ran for a while was well: what ended it is news. One that ends at once would only end again.
             pause = if (SystemClock.uptimeMillis() - begun > LONGEST_PAUSE_MS) FIRST_PAUSE_MS else (pause * 2).coerceAtMost(LONGEST_PAUSE_MS)
             if (end != "OK" && end != "Canceled" && log == null) phase = ChatPhase.Failed
+            // One that fails is a link that went and comes back; the second in a row at once is worth a word.
+            failures = if (end in ReaderEnds || pause == FIRST_PAUSE_MS) 0 else failures + 1
+            unreachable = failures >= 2
             delay(pause)
         }
         @Suppress("UNREACHABLE_CODE") error("follows until cancelled")

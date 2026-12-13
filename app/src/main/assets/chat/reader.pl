@@ -128,18 +128,38 @@ sub glob_in {
     return ();
 }
 
-sub find_agy {
-    # agy holds the lock of the conversation it shows, and lets it go for another one.
-    for my $f (open_files()) {
-        next unless $f =~ m{/([^/]+)/presence/($UUID)\.lock\z};
-        my $session = $2;
-        (my $root = $f) =~ s{/presence/[^/]+\z}{};
-        my $logs = "$root/brain/$session/.system_generated/logs";
-        # transcript.jsonl has long replies cut short; the full one is the same steps, whole.
-        my ($file) = grep { -f $_ } "$logs/transcript_full.jsonl", "$logs/transcript.jsonl";
-        return ($session, $file);
+# What agy's own log says it shows: ($log, how far it was read, the conversation).
+my ($log, $logged, $streamed) = ('', 0, undef);
+sub agy_logged {
+    my ($f) = @_;
+    ($log, $logged, $streamed) = ($f, 0, undef) if $f ne $log || (-s $f // 0) < $logged;
+    open(my $l, '<:raw', $f) or return undef;
+    seek($l, $logged, 0);
+    while (defined(my $line = <$l>)) {
+        last unless $line =~ /\n\z/;
+        $logged += length $line;
+        if ($line =~ /\] Starting conversation update stream for ($UUID)/) { $streamed = $1 }
+        elsif ($line =~ /\] Stream goroutine exited for ($UUID)/) { $streamed = undef if defined $streamed && $streamed eq $1 }
     }
-    return ();
+    return $streamed;
+}
+
+sub find_agy {
+    my ($root, $session, $began);
+    for my $f (open_files()) {
+        # Up to 1.5.22 agy holds the lock of the conversation it shows, and lets it go for another one.
+        if ($f =~ m{\A(.*/[^/]+)/presence/($UUID)\.lock\z}) { ($root, $session) = ($1, $2); last }
+        # A later one holds none (1.5.30): the log it has open names the conversation.
+        ($root, $began) = ($1, $f) if $f =~ m{\A(.*/[^/]+)/log/cli-[^/]*\.log\z};
+    }
+    return () unless defined $root;
+    $session //= agy_logged($began);
+    # It has begun none yet.
+    return ('', undef) unless defined $session;
+    my $logs = "$root/brain/$session/.system_generated/logs";
+    # transcript.jsonl has long replies cut short; the full one is the same steps, whole.
+    my ($file) = grep { -f $_ } "$logs/transcript_full.jsonl", "$logs/transcript.jsonl";
+    return ($session, $file);
 }
 
 sub find_codex {
