@@ -9,6 +9,11 @@
 //! connected and the focused terminal of the shown window has its snapshot, prints
 //! `SCREEN<<` + that pane's text + `>>` and exits 0. Exits 1 after 20 s.
 //! With a session label, selects that session first.
+//!
+//!   probe LOCATOR session-label chat BLOCK AGENT READER [seconds]
+//!
+//! follows the conversation of AGENT (claude, codex, antigravity) in the terminal BLOCK for that long (5 s)
+//! instead, and prints the lines of READER (app/src/main/assets/chat/reader.pl) to the standard output.
 const std = @import("std");
 const pane = @import("pane");
 const core_mod = @import("rex/Core.zig");
@@ -25,6 +30,8 @@ const Probe = struct {
     state: std.ArrayList(u8) = .empty,
     /// Serializes writes to stdout/stderr.
     out_lock: pane.Lock = .{},
+    /// Print the conversation only.
+    quiet: bool = false,
 
     fn write(self: *Probe, fd: std.c.fd_t, parts: []const []const u8) void {
         self.out_lock.lock();
@@ -41,7 +48,7 @@ const Probe = struct {
 
     fn onState(ctx: *anyopaque, _: u64, text: []const u8, _: ?[]const u8) void {
         const self: *Probe = @ptrCast(@alignCast(ctx));
-        self.write(1, &.{ text, "\n" });
+        if (!self.quiet) self.write(1, &.{ text, "\n" });
         self.lock.lock();
         defer self.lock.unlock();
         self.state.clearRetainingCapacity();
@@ -51,6 +58,7 @@ const Probe = struct {
     fn onReconnectToken(ctx: *anyopaque, _: []const u8, token: []const u8) void {
         const self: *Probe = @ptrCast(@alignCast(ctx));
         // The token is a secret: report only that one arrived.
+        if (self.quiet) return;
         var buf: [64]u8 = undefined;
         const line = std.fmt.bufPrint(&buf, "TOKEN<<{d} bytes>>\n", .{token.len}) catch return;
         self.write(1, &.{line});
@@ -131,12 +139,18 @@ fn inspect(arena: std.mem.Allocator, state: []const u8, wanted_label: ?[]const u
     return out;
 }
 
+fn stopLater(io: std.Io, core: *Core, id: u64, seconds: u32) void {
+    std.Io.sleep(io, .fromMilliseconds(@as(i64, seconds) * 1000), .awake) catch {};
+    core.chatStop(id);
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (args.len < 2 or args.len > 3) {
-        std.debug.print("usage: probe LOCATOR [session-label]\n", .{});
+    const chats = args.len >= 7 and args.len <= 8 and std.mem.eql(u8, args[3], "chat");
+    if (args.len < 2 or (args.len > 3 and !chats)) {
+        std.debug.print("usage: probe LOCATOR [session-label [chat BLOCK AGENT READER [seconds]]]\n", .{});
         std.process.exit(2);
     }
     const url: []const u8 = args[1];
@@ -149,7 +163,7 @@ pub fn main(init: std.process.Init) !void {
     }
     const wanted_label: ?[]const u8 = if (args.len > 2) args[2] else null;
 
-    var probe: Probe = .{ .gpa = gpa };
+    var probe: Probe = .{ .gpa = gpa, .quiet = chats };
     defer probe.state.deinit(gpa);
     const core = try Core.create(gpa, .{
         .ctx = &probe,
@@ -181,6 +195,20 @@ pub fn main(init: std.process.Init) !void {
                 selected_wanted = true;
                 continue;
             }
+        }
+        if (chats) {
+            const script = try std.Io.Dir.cwd().readFileAlloc(io, args[6], gpa, .limited(1 << 20));
+            defer gpa.free(script);
+            const seconds = if (args.len > 7) try std.fmt.parseInt(u32, args[7], 10) else 5;
+            const session = try gpa.dupe(u8, snap.session orelse continue);
+            defer gpa.free(session);
+            const id = core.chatOpen();
+            const stopper = try std.Thread.spawn(.{}, stopLater, .{ io, core, id, seconds });
+            const outcome = core.chatFollow(id, session, args[4], args[5], script, 1);
+            std.debug.print("chat ended: {s}\n", .{if (outcome) |_| "OK" else |err| @errorName(err)});
+            stopper.join();
+            core.destroy();
+            return;
         }
         const block = snap.block orelse continue;
         if (!core.paneReady(block)) continue;

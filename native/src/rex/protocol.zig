@@ -461,6 +461,36 @@ pub fn newTunnel(gpa: Allocator, session: Id, host: []const u8, port: u16, clien
     return b.finish();
 }
 
+/// The label of the chat view's hidden terminals, for a person who lists the blocks.
+pub const chat_label = "velo-chat";
+
+/// `session.new_block` of a terminal that runs `command` itself, with no shell, and is in no tab: the
+/// chat view's reader (`ChatStream.zig`). It closes when the program ends, also after a quick failure.
+pub fn newChatReader(gpa: Allocator, session: Id, command: []const []const u8, key: []const u8) Allocator.Error![]u8 {
+    var b: Builder = .init(gpa);
+    defer b.deinit();
+    b.begin();
+    b.field("session_id", session);
+    b.field("flavor", shell_flavor);
+    b.field("label", chat_label);
+    b.field("idempotency_key", key);
+    b.key("options");
+    b.begin();
+    b.field("shell", "none");
+    b.key("command");
+    b.beginArray();
+    for (command) |word| b.string(word);
+    b.endArray();
+    b.key("exit");
+    b.begin();
+    b.fieldValue("on_completion", true);
+    b.fieldValue("quick_exit_threshold_ms", 0);
+    b.end();
+    b.end();
+    b.end();
+    return b.finish();
+}
+
 pub const SplitDirection = enum { left, right, above, below };
 
 /// The server's split `direction` for a side of the anchor: left and right split it

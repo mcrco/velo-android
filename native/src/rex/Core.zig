@@ -12,6 +12,7 @@ const pane = @import("pane");
 const ws_mod = @import("../net/WebSocket.zig");
 const endpoint_mod = @import("../net/Endpoint.zig");
 const reach = @import("../net/Reach.zig");
+const conn_mod = @import("../net/Conn.zig");
 const model = @import("model.zig");
 const tab_meta = @import("TabMetadata.zig");
 const protocol = @import("protocol.zig");
@@ -24,6 +25,7 @@ const float_resize = @import("FloatResize.zig");
 const upload = @import("Upload.zig");
 const download = @import("Download.zig");
 const tunnel = @import("Tunnel.zig");
+const chat = @import("ChatStream.zig");
 const url_open = @import("UrlOpen.zig");
 const client_actions = @import("Actions.zig");
 const script_prompt = @import("Prompt.zig");
@@ -1364,6 +1366,26 @@ const FetchTarget = struct {
     }
 };
 
+/// A conversation the chat view follows (`Core.chatFollow`), from `chatOpen` until its follow ends.
+/// Under `Core.lock`.
+const Chat = struct {
+    id: u64,
+    /// `chatStop` was called, or the link went: its follow ends.
+    stopping: bool = false,
+    /// The reader's hidden terminal, once it is made. Both owned by the follow.
+    session: []const u8 = "",
+    block: []const u8 = "",
+    /// The open stream, which `chatStop` closes.
+    ws: ?*WebSocket = null,
+
+    /// Ends the follow without waiting for it. A socket is shut down and not closed in turn: the
+    /// link it belongs to may be dead, and a close frame would wait for it.
+    fn end(self: *Chat) void {
+        self.stopping = true;
+        if (self.ws) |ws| if (ws.conn) |conn| conn.shutdown();
+    }
+};
+
 /// A request that a thread other than the control thread sends and waits for (`Core.ask`).
 const Ask = struct {
     id: u64 = 0,
@@ -1758,6 +1780,9 @@ pub const Core = struct {
     download_cancel: std.atomic.Value(u64) = .init(0),
     /// The port forwards (#226), in the order they were made.
     forwards: std.ArrayList(*Forward) = .empty,
+    /// The conversations the chat view follows.
+    chats: std.ArrayList(*Chat) = .empty,
+    chat_serial: u64 = 0,
     /// The pane whose ports the app follows (#799), as its last `panePorts` left it.
     ports_watch: PortsWatch = .{},
     dock_tab: ?DockTab = null,
@@ -2024,6 +2049,9 @@ pub const Core = struct {
 
         const gpa = self.gpa;
         self.clearLink();
+        // The app ends its follows before it destroys the core: only one opened and never followed is left.
+        for (self.chats.items) |run| gpa.destroy(run);
+        self.chats.deinit(gpa);
         for (self.creates_again.items) |kept| freeCreateAgain(gpa, kept);
         self.creates_again.deinit(gpa);
         self.creates_sent.deinit(gpa);
@@ -4745,6 +4773,178 @@ pub const Core = struct {
         return error.Refused;
     }
 
+    // ------------------------------------------------------------ the chat view
+
+    /// A conversation to follow with `chatFollow`, which frees it, and to end with `chatStop` at any
+    /// time from now on; 0 without memory for it.
+    pub fn chatOpen(self: *Core) u64 {
+        self.lock.lock();
+        defer self.lock.unlock();
+        const run = self.gpa.create(Chat) catch return 0;
+        self.chat_serial += 1;
+        run.* = .{ .id = self.chat_serial };
+        self.chats.append(self.gpa, run) catch {
+            self.gpa.destroy(run);
+            return 0;
+        };
+        return run.id;
+    }
+
+    fn findChat(self: *const Core, id: u64) ?*Chat {
+        for (self.chats.items) |run| if (run.id == id) return run;
+        return null;
+    }
+
+    /// Ends a follow; never waits for it.
+    pub fn chatStop(self: *Core, id: u64) void {
+        self.lock.lock();
+        defer self.lock.unlock();
+        const run = self.findChat(id) orelse return;
+        run.end();
+        self.lock.signal();
+    }
+
+    /// Tells the reader that the phone is still there: it ends by itself after a while without.
+    pub fn chatKeep(self: *Core, id: u64) void {
+        self.lock.lock();
+        defer self.lock.unlock();
+        const run = self.findChat(id) orelse return;
+        if (run.stopping or run.block.len == 0 or !self.ready) return;
+        const payload = protocol.terminalWrite(self.gpa, run.session, run.block, "\n") catch return;
+        _ = self.sendRequest(protocol.methods.terminalWrite, payload, .silent);
+    }
+
+    /// Blocking, on an app thread: follows the conversation of the `agent` that runs in the terminal
+    /// `block` of `session`, and writes it to the open file `fd`, a line at a time as `script` prints
+    /// them (reader.pl). `script` runs in a hidden terminal on the agent's machine, for exactly the
+    /// agent's process. Returns when that terminal ended by itself (the agent has gone); every other
+    /// end is an error, `error.Canceled` after `chatStop`. The caller closes `fd`.
+    pub fn chatFollow(self: *Core, id: u64, session: []const u8, block: []const u8, agent: []const u8, script: []const u8, fd: c_int) !void {
+        const gpa = self.gpa;
+        self.lock.lock();
+        const run = self.findChat(id) orelse {
+            self.lock.unlock();
+            return error.Canceled;
+        };
+        var target: FetchTarget = .{ .core = self, .generation = 0, .fd = fd };
+        const result = self.chatRun(run, session, block, agent, script, .{ .ctx = &target, .write = FetchTarget.write });
+        // `chatRun` returns with the lock held.
+        const made = run.block;
+        const stopped = run.stopping;
+        for (self.chats.items, 0..) |other, i| if (other == run) {
+            _ = self.chats.orderedRemove(i);
+            break;
+        };
+        gpa.destroy(run);
+        if (made.len > 0) {
+            // A reader that ended by itself has closed its terminal already; the refusal is no news.
+            if (self.ready) if (protocol.closeBlock(gpa, session, made)) |payload| {
+                _ = self.sendRequest(protocol.methods.closeBlock, payload, .silent);
+            } else |_| {};
+            gpa.free(made);
+        }
+        self.release();
+        if (stopped) return error.Canceled;
+        return result;
+    }
+
+    /// `chatFollow` between its registration and its end. Called, and returns, with `lock` held.
+    fn chatRun(self: *Core, run: *Chat, session: []const u8, block: []const u8, agent_id: []const u8, script: []const u8, sink: chat.Sink) !void {
+        const gpa = self.gpa;
+        const agent = chat.Agent.parse(agent_id) orelse return error.UnknownAgent;
+        if (run.stopping) return error.Canceled;
+        if (!self.ready or !self.isAttached(session)) return error.NotConnected;
+        var arena_state: std.heap.ArenaAllocator = .init(gpa);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        var a: Ask = .{};
+        defer a.deinit(gpa);
+
+        try self.ask(&a, protocol.methods.terminalProcess, try protocol.blockCall(gpa, session, block), &run.stopping, ticket_wait_ms);
+        const process = json.parseFromSliceLeaky(json.Value, arena, a.payload orelse return error.ServerRefused, .{}) catch return error.BadAnswer;
+        const pid = chat.agentPid(process, agent) orelse return error.AgentGone;
+        // Only a server that keeps resume records answers; the reader mostly does without.
+        try self.ask(&a, protocol.methods.terminalResumeRecords, try protocol.blockCall(gpa, session, block), &run.stopping, ticket_wait_ms);
+        const known: []const u8 = if (a.payload) |text| blk: {
+            const records = json.parseFromSliceLeaky(json.Value, arena, text, .{}) catch break :blk "";
+            break :blk chat.resumeSession(records, pid) orelse "";
+        } else "";
+
+        const argv = [_][]const u8{
+            "/usr/bin/perl", "-e", script, "--", agent.argument(), try std.fmt.allocPrint(arena, "{d}", .{pid}), known,
+        };
+        try self.ask(&a, protocol.methods.newBlock, try protocol.newChatReader(gpa, session, &argv, &self.createKey()), &run.stopping, ticket_wait_ms);
+        const made = a.string(arena, "block_id") orelse return error.ServerRefused;
+        run.block = try gpa.dupe(u8, made);
+        run.session = session;
+
+        try self.ask(&a, protocol.methods.dataConnect, try protocol.dataConnect(gpa, session, run.block), &run.stopping, ticket_wait_ms);
+        const ticket = a.string(arena, "ticket") orelse return error.ServerRefused;
+        // The ticket goes to the address that issued it, and nowhere else.
+        const address = try arena.dupe(u8, a.address orelse return error.NotConnected);
+        self.lock.unlock();
+        const ws = chatConnect(self, address, ticket) catch |err| {
+            self.lock.lock();
+            return err;
+        };
+        self.lock.lock();
+        run.ws = ws.socket;
+        // Freed with the lock held, so that `end` never reaches a freed socket.
+        defer {
+            run.ws = null;
+            ws.socket.deinit();
+        }
+        if (run.stopping) return error.Canceled;
+
+        var lines: chat.Lines = .init(gpa, ws.nonce, sink);
+        defer lines.deinit();
+        var told = false;
+        while (true) {
+            self.lock.unlock();
+            const more = chatReceive(ws.socket, &lines);
+            self.lock.lock();
+            if (!(try more)) return;
+            if (run.stopping) return error.Canceled;
+            if (lines.live and !told) {
+                // The stream is past the snapshot: what the reader prints from now on arrives as bytes.
+                told = true;
+                const go = try protocol.terminalWrite(gpa, session, run.block, "\n");
+                if (!self.sendRequest(protocol.methods.terminalWrite, go, .silent)) return error.NotConnected;
+            }
+        }
+    }
+
+    const ChatSocket = struct { socket: *WebSocket, nonce: u64 };
+
+    /// Opens the reader's terminal stream. Not under `lock`.
+    fn chatConnect(self: *Core, address: []const u8, ticket: []const u8) !ChatSocket {
+        var hello: [17]u8 = undefined;
+        try protocol.dataHello(ticket, &hello);
+        var net = self.net;
+        net.limits = .{ .until = conn_mod.afterMs(self.io, net.stream_timeout_ms) };
+        const ws = try WebSocket.connectWithOptions(self.gpa, self.io, address, "/api/data", protocol.terminal_subprotocol, net, .{ .offer_deflate = true });
+        errdefer ws.deinit();
+        try ws.sendBinary(&hello);
+        const first = (try ws.recv()) orelse return error.TicketRejected;
+        if (ws.conn) |conn| conn.unlimit();
+        if (first.opcode != .binary) return error.BadHandshake;
+        return switch (protocol.parseDataHandshake(first.data)) {
+            .welcome => |w| .{ .socket = ws, .nonce = w.nonce },
+            .reject => error.TicketRejected,
+            .invalid => error.BadHandshake,
+        };
+    }
+
+    /// The next message into `lines`; false once the terminal has ended. Not under `lock`.
+    fn chatReceive(ws: *WebSocket, lines: *chat.Lines) !bool {
+        const message = (try ws.recv()) orelse return switch (ws.close_code) {
+            4000, 1000 => false,
+            else => error.ConnectionClosed,
+        };
+        if (message.opcode == .binary) try lines.feed(message.data);
+        return true;
+    }
+
     /// One file of a composer send: its name on the remote and its bytes.
     pub const ComposerFile = struct { name: []const u8, data: []const u8 };
 
@@ -5770,6 +5970,9 @@ pub const Core = struct {
             freePending(gpa, p.*);
         }
         self.pending.clearRetainingCapacity();
+        // The chat view opens its conversations again on the next link: the reader says everything anew.
+        for (self.chats.items) |run| run.end();
+        self.lock.signal();
         // The pane whose ports the app followed was asked for on this link (#799): its reads are gone with it.
         self.ports_watch.end(gpa);
         // The server answers for a client whose link dropped: the request the host holds has no call to answer.

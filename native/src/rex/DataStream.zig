@@ -142,6 +142,12 @@ pub const Framing = struct {
         }
         return false;
     }
+
+    /// How long the snapshot in `buf` is, once `complete` said it is whole and knows its envelope:
+    /// to the end of FINISH, whose header `next` is at. What follows is the program's.
+    pub fn len(f: *const Framing, buf: []const u8) usize {
+        return f.next + header_len + std.mem.readInt(u32, buf[f.next + 2 ..][0..4], .little);
+    }
 };
 
 /// Applies the bytes of one terminal stream to a pane: the snapshot first, then program

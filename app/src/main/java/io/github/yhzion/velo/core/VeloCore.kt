@@ -128,6 +128,18 @@ object VeloCore {
     @JvmStatic external fun downloadFetch(core: Long, ticket: String, fd: Int, announced: Long, generation: Long): Long
     @JvmStatic external fun downloadRelease(core: Long, ticket: String, generation: Long): Boolean
     @JvmStatic external fun downloadCancel(core: Long)
+    /** A conversation for [chatFollow], which [chatStop] can end from now on; 0 for none. */
+    @JvmStatic external fun chatOpen(core: Long): Long
+    /**
+     * Blocking: follows the conversation of the [agent] in the terminal [block] and writes it to the open file [fd],
+     * one JSON object per line as [script] prints them (assets/chat/reader.pl). "OK" when the agent's process has
+     * gone, else the name of the error, `Canceled` after [chatStop] (`Core.chatFollow`).
+     */
+    @JvmStatic external fun chatFollow(core: Long, chat: Long, session: String, block: String, agent: String, script: String, fd: Int): String?
+    /** The phone still reads [chat]: without a word for two minutes its reader ends. */
+    @JvmStatic external fun chatKeep(core: Long, chat: Long)
+    /** Ends [chat]; never waits for it. */
+    @JvmStatic external fun chatStop(core: Long, chat: Long)
     /** Blocking: forwards [host]:[port] of the remote to the phone (`Core.forwardOpen`); answers JSON. */
     @JvmStatic external fun forwardOpen(core: Long, block: String, host: String, port: Int): String?
     /** Blocking: ends the forward of the tunnel block [block], its connections and the block. */

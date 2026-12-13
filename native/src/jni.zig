@@ -559,6 +559,42 @@ export fn Java_io_github_yhzion_velo_core_VeloCore_downloadCancel(_: Env, _: c.j
     self.core.downloadCancel();
 }
 
+/// chatOpen(core: Long): Long
+/// A conversation for `chatFollow`, which `chatStop` can end from now on; 0 for none.
+export fn Java_io_github_yhzion_velo_core_VeloCore_chatOpen(_: Env, _: c.jclass, core: c.jlong) callconv(.c) c.jlong {
+    const self = handleFrom(core) orelse return 0;
+    return @bitCast(self.core.chatOpen());
+}
+
+/// chatFollow(core: Long, chat: Long, session: String, block: String, agent: String, script: String, fd: Int): String
+/// Blocking: writes the agent's conversation to the open file `fd`, which the caller closes
+/// (`Core.chatFollow`). "OK" when the agent's process has gone, else the error's name.
+export fn Java_io_github_yhzion_velo_core_VeloCore_chatFollow(env: Env, _: c.jclass, core: c.jlong, chat: c.jlong, session: c.jstring, block: c.jstring, agent: c.jstring, script: c.jstring, fd: c.jint) callconv(.c) c.jstring {
+    const self = handleFrom(core) orelse return null;
+    const s = Text.init(env, session) orelse return null;
+    defer s.deinit();
+    const b = Text.init(env, block) orelse return null;
+    defer b.deinit();
+    const a = Text.init(env, agent) orelse return null;
+    defer a.deinit();
+    const r = Text.init(env, script) orelse return null;
+    defer r.deinit();
+    self.core.chatFollow(@bitCast(chat), s.bytes, b.bytes, a.bytes, r.bytes, fd) catch |err| return jni.newString(gpa, env, @errorName(err));
+    return jni.newString(gpa, env, "OK");
+}
+
+/// chatKeep(core: Long, chat: Long)
+export fn Java_io_github_yhzion_velo_core_VeloCore_chatKeep(_: Env, _: c.jclass, core: c.jlong, chat: c.jlong) callconv(.c) void {
+    const self = handleFrom(core) orelse return;
+    self.core.chatKeep(@bitCast(chat));
+}
+
+/// chatStop(core: Long, chat: Long)
+export fn Java_io_github_yhzion_velo_core_VeloCore_chatStop(_: Env, _: c.jclass, core: c.jlong, chat: c.jlong) callconv(.c) void {
+    const self = handleFrom(core) orelse return;
+    self.core.chatStop(@bitCast(chat));
+}
+
 /// forwardOpen(core: Long, block: String, host: String, port: Int): String
 /// Blocking: forwards `host`:`port` of the remote, which a link in the terminal `block` names,
 /// to the phone. `{"status":"ok","port":N}` for the phone's 127.0.0.1:N, or

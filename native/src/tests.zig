@@ -22,6 +22,8 @@ test {
     _ = @import("rex/Tokens.zig");
     _ = @import("rex/test_core.zig");
     _ = @import("rex/Download.zig");
+    // The chat view's stream: the reader's lines out of a hidden terminal's bytes.
+    _ = @import("rex/ChatStream.zig");
     // Its own tests: an import from Core.zig alone does not run them.
     _ = @import("rex/TabMetadata.zig");
     // Its own tests: the rule Balance Splits sends.
