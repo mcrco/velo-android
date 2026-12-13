@@ -31,6 +31,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -149,7 +154,8 @@ internal fun ChatScreen(
                 Header(chat.agent, heading, connected, working, waiting = chat.prompt != null, siblings, onTerminal, onPane)
                 Box(Modifier.fillMaxWidth().height(VeloTheme.sizes.edge).background(c.divider))
             }
-            Messages(chat, heading, working, onTerminal, onReconnect, onLinkOnce, Modifier.weight(1f).fillMaxWidth())
+            // Under the bar there is no line, nor over the message box: what is scrolled there goes out.
+            Messages(chat, heading, working, onTerminal, onReconnect, onLinkOnce, Modifier.weight(1f).fillMaxWidth().fadesOut(c.surface, VeloTheme.space.s16, top = !header))
             // What is on screen is old, and nothing else says so; with nothing on screen, the empty chat does.
             if (connected && chat.unreachable && chat.log != null) Row(Modifier.fillMaxWidth().padding(start = VeloTheme.space.s20, end = VeloTheme.space.s12, top = VeloTheme.space.s8), verticalAlignment = Alignment.CenterVertically) {
                 Text("New messages are not coming in.", Modifier.weight(1f), color = c.warning, style = VeloTheme.type.caption)
@@ -169,6 +175,26 @@ internal fun ChatScreen(
     }
 }
 
+/** Draws [color] over the last [height] of what it holds, and over the first too with [top], less and less of it inwards: no line of text is cut. */
+private fun Modifier.fadesOut(color: Color, height: Dp, top: Boolean): Modifier = drawWithCache {
+    val h = height.toPx()
+    val none = color.copy(alpha = 0f)
+    val down = Brush.verticalGradient(listOf(color, none), 0f, h)
+    val up = Brush.verticalGradient(listOf(none, color), size.height - h, size.height)
+    onDrawWithContent {
+        drawContent()
+        if (top) drawRect(down, size = Size(size.width, h))
+        drawRect(up, Offset(0f, size.height - h), Size(size.width, h))
+    }
+}
+
+/** The tile of an agent's program, as the sidebar has it. */
+internal val ChatAgent.brand: TileBrand get() = when (this) {
+    ChatAgent.Claude -> TileBrand.Claude
+    ChatAgent.Codex -> TileBrand.Codex
+    ChatAgent.Agy -> TileBrand.Antigravity
+}
+
 @Composable
 private fun Header(
     agent: ChatAgent, heading: ChatHeading, connected: Boolean, working: Boolean, waiting: Boolean, siblings: List<ChatSibling>,
@@ -177,11 +203,7 @@ private fun Header(
     val c = VeloTheme.surface
     val space = VeloTheme.space
     Row(Modifier.fillMaxWidth().heightIn(min = VeloTheme.sizes.row).padding(start = space.s16, end = space.s4), verticalAlignment = Alignment.CenterVertically) {
-        TabTile(when (agent) {
-            ChatAgent.Claude -> TileBrand.Claude
-            ChatAgent.Codex -> TileBrand.Codex
-            ChatAgent.Agy -> TileBrand.Antigravity
-        }, contentDescription = agent.label)
+        TabTile(agent.brand, contentDescription = agent.label)
         Spacer(Modifier.width(space.s12))
         Column(Modifier.weight(1f)) {
             Text(heading.title.ifEmpty { agent.label }, Modifier.semantics { heading() }, color = c.text, style = VeloTheme.type.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -332,9 +354,9 @@ private fun Tools(run: ToolRun, chat: ChatPane, live: Boolean, onLink: (String, 
         val failed = run.calls.count { it.failed }
         // While it works, the line says what it does now and not how much it has done.
         val now = run.calls.last().takeIf { live && it.result == null }
-        ToolLine(Icons.Default.Build.takeIf { now == null } ?: toolSummary(now!!).kind.icon(), open, inset = open, onClick = { chat.opened[run.id] = !open }) {
+        ToolLine(now?.let { toolSummary(it).kind.icon() }, open, inset = open, failed = failed > 0, onClick = { chat.opened[run.id] = !open }) {
             if (now != null) CallText(now, Modifier.weight(1f))
-            else Text(runSummary(run.calls) + if (failed > 0) " · $failed failed" else "", Modifier.weight(1f), color = c.secondary, style = VeloTheme.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else Text(runSummary(run.calls) + if (failed > 0) " · $failed failed" else "", Modifier.weight(1f), color = c.secondary, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (open) for (call in run.calls) {
             Box(Modifier.fillMaxWidth().height(VeloTheme.sizes.edge).background(c.divider))
@@ -344,11 +366,13 @@ private fun Tools(run: ToolRun, chat: ChatPane, live: Boolean, onLink: (String, 
 }
 
 @Composable
-private fun ToolLine(icon: ImageVector, open: Boolean, inset: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+private fun ToolLine(icon: ImageVector?, open: Boolean, inset: Boolean, failed: Boolean = false, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val c = VeloTheme.surface
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open", role = Role.Button, onClick = onClick).heightIn(min = if (inset) 44.dp else 32.dp)
         .padding(horizontal = if (inset) VeloTheme.space.s12 else 0.dp, vertical = if (inset) VeloTheme.space.s8 else VeloTheme.space.s4), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(VeloTheme.medium(16.dp)), tint = c.secondary)
+        // Several uses that are done have the dot the program puts before one in the terminal.
+        if (icon != null) Icon(icon, null, Modifier.size(VeloTheme.medium(16.dp)), tint = c.secondary)
+        else Box(Modifier.size(VeloTheme.medium(16.dp)), Alignment.Center) { Box(Modifier.size(VeloTheme.sizes.mark).clip(Capsule).background(if (failed) c.warning else c.ok)) }
         Spacer(Modifier.width(VeloTheme.space.s8))
         content()
         Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.padding(start = VeloTheme.space.s8).size(VeloTheme.sizes.iconSmall), tint = c.disabled)
@@ -362,7 +386,7 @@ private fun CallText(call: ToolCall, modifier: Modifier) {
     Text(buildAnnotatedString {
         if (s.verb.isNotEmpty()) append("${s.verb} ")
         if (s.code) withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.92.em, color = c.text)) { append(s.subject) } else append(s.subject)
-    }, modifier, color = c.secondary, style = VeloTheme.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }, modifier, color = c.secondary, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -488,7 +512,8 @@ internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester,
             draft.text = ""
         } else scope.launch { chat.send(isCurrent()) }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = space.s12, vertical = space.s8), verticalArrangement = Arrangement.spacedBy(space.s8)) {
+    val round = boxHeight / 2
+    Column(Modifier.fillMaxWidth().followsScreenCorners(round, side = space.s12, foot = space.s8).padding(top = space.s8), verticalArrangement = Arrangement.spacedBy(space.s8)) {
         (chat.problem ?: draft.problem(true))?.let {
             Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = c.dangerText, style = VeloTheme.type.caption)
         }
@@ -501,12 +526,12 @@ internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester,
             Text(file.name, Modifier.padding(start = space.s8).weight(1f, fill = false), color = c.onGlass, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             RowIconButton(Icons.Default.Close, "Remove ${file.name}", { draft.removeAttachment(file) })
         }
-        // A field's even rim: glass fades its sides, which on a box this long are the two round ends. The corners are
-        // half of one line's height at every size, so one line is a capsule and the disc in it keeps an even margin.
-        Row(Modifier.fillMaxWidth().glassControl(rounded(VeloTheme.sizes.control / 2)).testTag("chat-box"), verticalAlignment = Alignment.Bottom) {
+        // The corners are half of one line's height at every size, so one line is a capsule and the disc in it keeps an
+        // even margin; and the box keeps the same one to the screen's corners.
+        Row(Modifier.fillMaxWidth().glassControl(rounded(round)).testTag("chat-box"), verticalAlignment = Alignment.Bottom) {
             Box {
                 var menu by remember { mutableStateOf(false) }
-                RowIconButton(Icons.Default.Add, if (draft.loading) "Loading a file" else "Attach", { menu = true }, enabled = draft.editable && !draft.loading && prompt == null)
+                RoundAction(Icons.Default.Add, if (draft.loading) "Loading a file" else "Attach", draft.editable && !draft.loading && prompt == null, "chat-attach", strong = false) { menu = true }
                 VeloMenu(menu, { menu = false }) {
                     for (item in attachMenu(draft.removable)) MenuItem(item.label, { menu = false; attach(item.action) })
                 }
@@ -520,7 +545,7 @@ internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester,
                 },
                 enabled = !blocked, textStyle = chatBody().copy(color = c.text), maxLines = 6, cursorBrush = SolidColor(c.accent)) { field ->
                 // One line stands in the middle of the buttons beside it; more of them grow the box upwards.
-                Box(Modifier.heightIn(min = VeloTheme.sizes.control).padding(vertical = space.s8), Alignment.CenterStart) {
+                Box(Modifier.heightIn(min = boxHeight).padding(horizontal = space.s8, vertical = space.s8), Alignment.CenterStart) {
                     if (draft.text.isEmpty()) Text(when {
                         blocked -> "Choose an answer first"
                         typed != null -> "Or write your own answer"
@@ -530,19 +555,22 @@ internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester,
                 }
             }
             if (working && draft.text.isEmpty() && draft.attachments.isEmpty()) RoundAction(Icons.Default.Stop, "Interrupt", true) { scope.launch { chat.interrupt() } }
-            else RoundAction(Icons.Default.ArrowUpward, if (draft.sending) "Sending" else "Send", ready, ::send)
+            else RoundAction(Icons.Default.ArrowUpward, if (draft.sending) "Sending" else "Send", ready, onClick = ::send)
         }
     }
 }
 
+/** One line of the message box: a control and as much round it as keeps the discs in it clear of its edge. */
+private val boxHeight: Dp @Composable get() = VeloTheme.sizes.control + 8.dp
+
+/** A disc in the message box; its whole square takes the touch. A [strong] one takes the accent while it can be used. */
 @Composable
-private fun RoundAction(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun RoundAction(icon: ImageVector, label: String, enabled: Boolean, tag: String = "chat-send", strong: Boolean = true, onClick: () -> Unit) {
     val c = VeloTheme.surface
-    // The whole touch target is a control's; the disc in it is smaller, so that the box keeps one line's height.
-    Box(Modifier.size(VeloTheme.sizes.control).clip(Capsule).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("chat-send"), Alignment.Center) {
-        // With nothing to send there is no disc: a dark one reads as a hole in the end of the box.
-        Box(Modifier.size(VeloTheme.sizes.control - 12.dp).clip(Capsule).background(if (enabled) c.accent else Color.Transparent), Alignment.Center) {
-            Icon(icon, label, Modifier.size(VeloTheme.sizes.iconSmall), tint = if (enabled) c.onAccent else c.disabled)
+    val accent = strong && enabled
+    Box(Modifier.size(boxHeight).clip(Capsule).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), Alignment.Center) {
+        Box(Modifier.size(boxHeight - 16.dp).clip(Capsule).background(if (accent) c.accent else c.glassSelected), Alignment.Center) {
+            Icon(icon, label, Modifier.size(VeloTheme.sizes.icon), tint = if (accent) c.onAccent else if (enabled) c.onGlass else c.secondary)
         }
     }
 }

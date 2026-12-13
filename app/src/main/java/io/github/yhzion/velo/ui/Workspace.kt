@@ -1477,7 +1477,9 @@ internal fun Workspace(
                     val barCovered = overviewVisible || overview.wheel || overview.paneMove != null || panesHidden || !app.windowFocused
                     val barEnabled = !paused && activeSearch == null && !copyModeSearching && pendingSearch == null
                     val barGrid = rememberKeyBarGrid(s)
-                    val barSlot = keyBarSlot(gap, keyBarClearance(compactStyle, outerY, sizes.gapCompact)).onPlaced { keyBarBox.value = it.boundsInParent() }
+                    // At the foot of an upright phone, up out of the screen's round corners, which cut its outer keys.
+                    val outOfCorners = if (phoneBar && !keyboard) with(density) { (screenCorner() * CornerCut).toDp() } else 0.dp
+                    val barSlot = keyBarSlot(gap, maxOf(outOfCorners, keyBarClearance(compactStyle, outerY, sizes.gapCompact))).onPlaced { keyBarBox.value = it.boundsInParent() }
                     // Where the one row breaks into two on an upright window, the bar shows the two-row grid, and tells its width to the
                     // Keyboard settings' two-row preview (#380).
                     // A modifier armed on one layout and missing from the one now shown lets go, so that it does not
@@ -1628,7 +1630,7 @@ internal fun Workspace(
             val host = activeRemote?.label?.ifEmpty { null } ?: hostName(state)
             val words = barWords(conn, window, chatPane, connected, host, mark)
             val drawn = overviewVisible && !overview.wheel
-            return@WorkspaceRow WorkspaceBar(if (drawn) "All tabs" else words.title, if (drawn) host else words.status, words.waits && !drawn, mark, remoteName, notice?.text,
+            return@WorkspaceRow WorkspaceBar(if (drawn) "All tabs" else words.title, if (drawn) host else words.status, words.waits && !drawn, words.tile.takeIf { !drawn }, mark, remoteName, notice?.text,
                 onReconnect = { app.reconnect(conn) }, fix = notice?.fix, onCopyCommand = ::copyFix,
                 overviewOpen = drawn, keepScreenOn = s.keepScreenOn, keyboard = keyboard,
                 keyboardAvailable = activeSearch == null && !copyModeSearching && (canType || keyboard),
@@ -2173,20 +2175,23 @@ private fun chatSiblings(window: WindowInfo, block: String): List<ChatSibling> {
 }
 
 /** The [WorkspaceBar]'s title and the line under it: of the shown tab, its program and the [host]. Read apart from [Workspace], as [ShownChat] does. */
-private data class BarWords(val title: String, val status: String, val waits: Boolean)
+private data class BarWords(val title: String, val status: String, val waits: Boolean, val tile: TabTileLook?)
 
 @Composable
 private fun barWords(conn: HostConnection, window: WindowInfo?, chat: ChatPane?, connected: Boolean, host: String, mark: ConnectionMark): BarWords {
     val words by remember(conn, window?.id, chat, connected, host, mark) {
         derivedStateOf {
             val now = conn.state
-            val title = now.windows.firstOrNull { it.id == window?.id }?.let { tabTitle(now, it) }.orEmpty()
+            val shown = now.windows.firstOrNull { it.id == window?.id }
+            val title = shown?.let { tabTitle(now, it) }.orEmpty()
+            val row = shown?.row(now, now.session.orEmpty(), true)
             val waits = connected && chat?.prompt != null
             val state = if (chat == null) mark.word.takeIf { !connected } else {
                 val activity = now.blocks[chat.block]?.activity.orEmpty()
                 chatStateWord(connected, waits, chat.prompt == null && (chat.working || activity == "working"), activity)
             }
-            BarWords(title.ifEmpty { chat?.agent?.label ?: host }, listOfNotNull(state, host.takeIf { title.isNotEmpty() }).joinToString(" · "), waits)
+            BarWords(title.ifEmpty { chat?.agent?.label ?: host }, listOfNotNull(state, host.takeIf { title.isNotEmpty() }).joinToString(" · "), waits,
+                row?.let { tabTile(it, conn.activityReadState.activity(it, connected)) })
         }
     }
     return words

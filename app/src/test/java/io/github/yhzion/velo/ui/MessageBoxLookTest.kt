@@ -112,16 +112,29 @@ class MessageBoxLookTest {
         }
     }
 
-    @Test fun withNothingToSendTheEndHasNoDisc() {
+    @Test fun theSendDiscTakesTheAccentOnlyWithSomethingToSend() {
         show()
         val empty = drawn()
         val y = empty.height / 2
-        val inDisc = empty.width - (12 * compose.density.density).toInt()
-        assertNear("beside the arrow", empty[empty.width / 2, empty.height / 6], empty[inDisc, y])
+        // Beside the arrow, in the disc; and in the disc across from it, which opens the attachments.
+        val inDisc = empty.width - (14 * compose.density.density).toInt()
+        assertNear("the two discs", empty[empty.width - 1 - inDisc, y], empty[inDisc, y])
         chat.draft.text = "Hello"
         val ready = drawn()
         assertTrue("the disc shows", ready[inDisc, y] != empty[inDisc, y])
         chat.draft.text = "A longer message, which goes over a few lines of the box, as one written on a phone does when there is much to say."
         assertTrue(drawn().height > ready.height)
+    }
+
+    @Test fun theBoxFollowsTheScreensCorners() {
+        // Round about one point: the gap is the difference of the two radii.
+        assertEquals(84f, cornerMargin(screen = 157f, box = 73f, least = 32f))
+        assertEquals(32f, cornerMargin(screen = 60f, box = 73f, least = 32f))
+        assertEquals(32f, cornerMargin(screen = 0f, box = 73f, least = 32f))
+        // Up with the keyboard it takes the width again.
+        assertEquals(84f, marginAway(corner = 84f, normal = 32f, screen = 157f, away = 0f))
+        assertEquals(32f, marginAway(corner = 84f, normal = 32f, screen = 157f, away = 800f))
+        assertEquals(58f, marginAway(corner = 84f, normal = 32f, screen = 157f, away = 78.5f), 0.01f)
+        assertEquals(21f, marginAway(corner = 32f, normal = 21f, screen = 0f, away = 800f))
     }
 }

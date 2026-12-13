@@ -597,8 +597,12 @@ internal fun Sidebar(
             seen[0] = folded
         }
         seen[1] = headRow
+        // Its ends are half circles of the board's 52.
+        val filterRound = 26.bd
+        val corner = screenCorner()
+        val lifted = with(LocalDensity.current) { cornerMargin(corner, filterRound.toPx(), 12.bd.toPx()).toDp() } - 12.bd
         Box {
-            LazyColumn(Modifier.fillMaxSize().rowDrag(drag), state = list, contentPadding = PaddingValues(bottom = VeloTheme.sizes.field + 28.bd)) { indexed(itemIndex) {
+            LazyColumn(Modifier.fillMaxSize().rowDrag(drag), state = list, contentPadding = PaddingValues(bottom = VeloTheme.sizes.field + 28.bd + lifted)) { indexed(itemIndex) {
                 if (headRow) item(key = "head:${folds[0]}", contentType = if (folded) HeadRow.Head else HeadRow.Left) { if (folded) head() }
                 // Activity on: Rex for Mac lists every remote's reporting tabs in one list, by priority (#247).
                 // Reordering the remotes (#317): the sidebar's rows, the removed one in its place. While one is lifted every
@@ -767,9 +771,9 @@ internal fun Sidebar(
             }
             // The field lies on a band of the sidebar's own colour, the board's 12 around it: rows that
             // scroll under it do not show beside or below it. The list's bottom padding keeps its last
-            // row above the band.
+            // row above the band. In the screen's round corners the field stands as far in as follows them.
             SearchField(query, { query = it }, Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(c.surface).padding(12.bd).testTag("sidebar-filter"), placeholder = "Filter",
+                .background(c.surface).followsScreenCorners(filterRound, side = 12.bd, foot = 12.bd, corner).padding(top = 12.bd).testTag("sidebar-filter"), placeholder = "Filter",
                 inputModifier = Modifier.testTag("sidebar-filter-input").heightIn(min = 21.bd))
         }
     }, notices = notices?.let { content ->

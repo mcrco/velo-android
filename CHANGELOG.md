@@ -4,6 +4,18 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.39.3 - 2026-12-13
+
+### Changed
+
+- Phone: the bar at the top has Rex's round glass buttons and the tab's icon again, and no line under it.
+- Chat: the message box is a little taller, with round buttons in it, and tool calls keep to one line.
+
+### Fixed
+
+- Phone: the message box and the Filter field follow the screen's round corners, with the same gap all round.
+- Phone: the screen's round corners no longer cut the outer keys of the key bar.
+
 ## 2.39.2 - 2026-12-13
 
 ### Changed
