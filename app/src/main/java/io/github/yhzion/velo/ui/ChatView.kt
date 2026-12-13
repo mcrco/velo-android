@@ -1,0 +1,525 @@
+package io.github.yhzion.velo.ui
+
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.yhzion.velo.chat.AgentReply
+import io.github.yhzion.velo.chat.ChatItem
+import io.github.yhzion.velo.chat.ChatMissing
+import io.github.yhzion.velo.chat.ChatNote
+import io.github.yhzion.velo.chat.ScreenPrompt
+import io.github.yhzion.velo.chat.ToolCall
+import io.github.yhzion.velo.chat.ToolDetail
+import io.github.yhzion.velo.chat.ToolKind
+import io.github.yhzion.velo.chat.ToolRun
+import io.github.yhzion.velo.chat.UserMessage
+import io.github.yhzion.velo.chat.runSummary
+import io.github.yhzion.velo.chat.toolDetails
+import io.github.yhzion.velo.chat.toolSummary
+import io.github.yhzion.velo.ui.theme.ButtonKind
+import io.github.yhzion.velo.ui.theme.Capsule
+import io.github.yhzion.velo.ui.theme.GlassIconButton
+import io.github.yhzion.velo.ui.theme.MenuItem
+import io.github.yhzion.velo.ui.theme.RowIconButton
+import io.github.yhzion.velo.ui.theme.TabTile
+import io.github.yhzion.velo.ui.theme.TileBrand
+import io.github.yhzion.velo.ui.theme.VeloButton
+import io.github.yhzion.velo.ui.theme.VeloMenu
+import io.github.yhzion.velo.ui.theme.VeloSurface
+import io.github.yhzion.velo.ui.theme.VeloTheme
+import io.github.yhzion.velo.ui.theme.glass
+import io.github.yhzion.velo.ui.theme.rounded
+import io.github.yhzion.velo.chat.ChatAgent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+
+/** What the chat's header says of the pane: its [title], the [host] it is on, and its program's [activity]. */
+internal data class ChatHeading(val title: String, val host: String, val activity: String, val summary: String = "")
+
+/** Another pane of the tab, for the header's menu. */
+internal data class ChatSibling(val block: String, val label: String)
+
+/** The reader that runs beside the agent (assets/chat/reader.pl). */
+@Composable
+internal fun rememberChatScript(): String {
+    val assets = LocalContext.current.applicationContext.assets
+    return remember(assets) { assets.open("chat/reader.pl").bufferedReader().use { it.readText() } }
+}
+
+/**
+ * The chat of the agent in a pane, in the place of its terminal: what was said, as text to read, the question the
+ * program waits at, and a box to write in. The terminal stays one tap away ([onTerminal]). While this is on screen
+ * and [connected], it follows the conversation ([ChatPane.follow]) and the program's screen ([ChatPane.watch]).
+ */
+@Composable
+internal fun ChatView(
+    chat: ChatPane, heading: ChatHeading, connected: Boolean, siblings: List<ChatSibling>, field: FocusRequester, isCurrent: () -> Boolean,
+    onTerminal: () -> Unit, onPane: (String) -> Unit, onReconnect: () -> Unit, onLink: (String, Boolean) -> Unit, modifier: Modifier = Modifier,
+) {
+    val script = rememberChatScript()
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(chat, connected, owner) {
+        if (connected) owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { chat.follow(script) }
+            chat.watch()
+        }
+    }
+    ChatScreen(chat, heading, connected, siblings, field, isCurrent, onTerminal, onPane, onReconnect, onLink, modifier)
+}
+
+/** [ChatView] without what feeds it. */
+@Composable
+internal fun ChatScreen(
+    chat: ChatPane, heading: ChatHeading, connected: Boolean, siblings: List<ChatSibling>, field: FocusRequester, isCurrent: () -> Boolean,
+    onTerminal: () -> Unit, onPane: (String) -> Unit, onReconnect: () -> Unit, onLink: (String, Boolean) -> Unit, modifier: Modifier = Modifier,
+) {
+    val link by rememberUpdatedState(onLink)
+    // One object, so that no reply is drawn again for a new one.
+    val onLinkOnce = remember { { target: String, shown: Boolean -> link(target, shown) } }
+    val attach = rememberAttach(chat)
+    val working = connected && chat.prompt == null && (chat.working || heading.activity == "working")
+    VeloSurface(VeloTheme.colors.chrome) {
+        val c = VeloTheme.surface
+        Column(modifier.background(c.surface).testTag("chat")) {
+            Header(chat.agent, heading, connected, working, waiting = chat.prompt != null, siblings, onTerminal, onPane)
+            Box(Modifier.fillMaxWidth().height(VeloTheme.sizes.edge).background(c.divider))
+            Messages(chat, heading, working, onTerminal, onLinkOnce, Modifier.weight(1f).fillMaxWidth())
+            if (!connected) Row(Modifier.fillMaxWidth().padding(VeloTheme.space.s12), verticalAlignment = Alignment.CenterVertically) {
+                Text("Not connected", Modifier.weight(1f), color = c.secondary, style = VeloTheme.type.body)
+                VeloButton("Reconnect", onReconnect)
+            } else {
+                val scope = rememberCoroutineScope()
+                chat.prompt?.let { prompt ->
+                    PromptCard(prompt, chat.answering, onTerminal) { target -> scope.launch { chat.answer(prompt, target) } }
+                }
+                MessageBox(chat, working, field, attach, isCurrent, sendAnswer = { prompt, target, text -> scope.launch { chat.answer(prompt, target, text) } })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    agent: ChatAgent, heading: ChatHeading, connected: Boolean, working: Boolean, waiting: Boolean, siblings: List<ChatSibling>,
+    onTerminal: () -> Unit, onPane: (String) -> Unit,
+) {
+    val c = VeloTheme.surface
+    val space = VeloTheme.space
+    Row(Modifier.fillMaxWidth().heightIn(min = VeloTheme.sizes.row).padding(start = space.s16, end = space.s4), verticalAlignment = Alignment.CenterVertically) {
+        TabTile(when (agent) {
+            ChatAgent.Claude -> TileBrand.Claude
+            ChatAgent.Codex -> TileBrand.Codex
+            ChatAgent.Agy -> TileBrand.Antigravity
+        }, contentDescription = agent.label)
+        Spacer(Modifier.width(space.s12))
+        Column(Modifier.weight(1f)) {
+            Text(heading.title.ifEmpty { agent.label }, Modifier.semantics { heading() }, color = c.text, style = VeloTheme.type.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val state = when {
+                !connected -> "Not connected"
+                waiting || heading.activity == "blocked" -> "Waiting for you"
+                working -> "Working"
+                heading.activity == "error" -> "Stopped with an error"
+                else -> null
+            }
+            Text(listOfNotNull(state, heading.host.ifEmpty { null }).joinToString(" · "), color = if (waiting && connected) c.warning else c.secondary,
+                style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (siblings.isNotEmpty()) Box {
+            var menu by remember { mutableStateOf(false) }
+            RowIconButton(Icons.Default.GridView, "Other panes of this tab", { menu = true })
+            VeloMenu(menu, { menu = false }) {
+                for (s in siblings) MenuItem(s.label, { menu = false; onPane(s.block) })
+            }
+        }
+        RowIconButton(Icons.Default.Terminal, "Show the terminal", onTerminal, Modifier.testTag("chat-terminal"))
+    }
+}
+
+@Composable
+private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onTerminal: () -> Unit, onLink: (String, Boolean) -> Unit, modifier: Modifier) {
+    val c = VeloTheme.surface
+    val space = VeloTheme.space
+    val log = chat.log
+    val sent = chat.sent
+    val entries = chat.entries
+    if (log == null || entries.isEmpty() && sent.isEmpty()) {
+        Column(modifier.padding(space.s24), Arrangement.Center, Alignment.CenterHorizontally) {
+            val (title, text) = when {
+                log == null && chat.phase == ChatPhase.Failed -> "No conversation to show" to "Velo could not read ${chat.agent.label}'s conversation on this machine. It will keep trying."
+                log == null -> "Opening the conversation…" to null
+                log.missing == ChatMissing.Unknown -> "No conversation to show" to "Velo cannot tell which conversation ${chat.agent.label} has open here."
+                else -> "Nothing said yet" to "Write the first message to ${chat.agent.label}."
+            }
+            Text(title, color = c.text, style = VeloTheme.type.bodyStrong, textAlign = TextAlign.Center)
+            if (text != null) Text(text, Modifier.padding(top = space.s4), color = c.secondary, style = VeloTheme.type.caption, textAlign = TextAlign.Center)
+            if (log == null && chat.phase == ChatPhase.Failed || log?.missing == ChatMissing.Unknown) VeloButton("Show the terminal", onTerminal, Modifier.padding(top = space.s16))
+        }
+        return
+    }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val away by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 1 } }
+    // A message from here goes to the end, wherever the person was reading.
+    val mine = sent.size
+    LaunchedEffect(mine) { if (mine > 0) list.scrollToItem(0) }
+    Box(modifier) {
+        val newest = entries.lastOrNull()?.id
+        LazyColumn(Modifier.fillMaxSize().testTag("chat-messages"), list, reverseLayout = true,
+            contentPadding = PaddingValues(horizontal = space.s16, vertical = space.s12), verticalArrangement = Arrangement.spacedBy(space.s16)) {
+            // Always there and always first, so that the list stays at its end as entries come in after it.
+            item("end", "end") {
+                Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) { if (working) Working(heading.summary) }
+            }
+            items(sent.asReversed(), { "sent-${it.at}" }, { "sent" }) { Bubble(it.text, it.files.joinToString(", ").ifEmpty { null }, "sent-${it.at}", chat, faint = true) }
+            items(entries.asReversed(), ChatItem::id, { it::class }) { Entry(it, chat, live = working && it.id == newest, onLink) }
+            if (log.cut) item("cut", "note") { Note("Earlier messages are not shown") }
+        }
+        if (away) GlassIconButton(Icons.Default.KeyboardArrowDown, "Go to the newest message", { scope.launch { list.scrollToItem(0) } },
+            Modifier.align(Alignment.BottomEnd).padding(space.s12))
+    }
+}
+
+@Composable
+private fun Entry(item: ChatItem, chat: ChatPane, live: Boolean, onLink: (String, Boolean) -> Unit) {
+    when (item) {
+        is UserMessage -> Bubble(item.text, when (item.images) { 0 -> null; 1 -> "1 picture"; else -> "${item.images} pictures" }, item.id, chat)
+        is AgentReply -> SelectionContainer { MarkdownText(item.blocks, onLink, Modifier.fillMaxWidth()) }
+        is ToolRun -> Tools(item, chat, live, onLink)
+        is ChatNote -> Note(item.text)
+    }
+}
+
+/** How many lines of a message of the person are shown until it is opened: a pasted log is not what one looks for. */
+private const val BubbleLines = 12
+
+@Composable
+private fun Bubble(text: String, extra: String?, id: String, chat: ChatPane, faint: Boolean = false) {
+    val c = VeloTheme.surface
+    val space = VeloTheme.space
+    val open = chat.opened[id] == true
+    var longer by remember(id) { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().alpha(if (faint) 0.6f else 1f), Alignment.CenterEnd) {
+        Column(Modifier.fillMaxWidth(0.88f).wrapContentWidth(Alignment.End).clip(rounded(VeloTheme.radii.card)).background(c.glass)
+            .padding(horizontal = space.s16, vertical = space.s12).semantics { if (faint) stateDescription = "Sending" }) {
+            if (extra != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AttachFile, null, Modifier.size(VeloTheme.sizes.statusIcon), tint = c.secondary)
+                Text(extra, Modifier.padding(start = space.s4), color = c.secondary, style = VeloTheme.type.caption)
+            }
+            if (text.isNotEmpty()) SelectionContainer {
+                Text(text, color = c.onGlass, style = chatBody(), maxLines = if (open) Int.MAX_VALUE else BubbleLines, overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { if (!open) longer = it.hasVisualOverflow })
+            }
+            if (longer || open) Text(if (open) "Show less" else "Show all", Modifier.clickable(role = Role.Button) { chat.opened[id] = !open }.padding(top = space.s8),
+                color = c.accent, style = VeloTheme.type.caption)
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, Modifier.fillMaxWidth(), color = VeloTheme.surface.secondary, style = VeloTheme.type.caption, textAlign = TextAlign.Center)
+}
+
+/** The dots and, when the program says it, what it is doing. */
+@Composable
+private fun Working(summary: String) {
+    val c = VeloTheme.surface
+    Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Working" }, verticalAlignment = Alignment.CenterVertically) {
+        val phase by rememberInfiniteTransition(label = "working").animateFloat(0f, 3f, infiniteRepeatable(tween(DotIntervalMs * 6, easing = LinearEasing)), label = "dots")
+        for (i in 0..2) Box(Modifier.padding(end = 5.dp).size(VeloTheme.sizes.mark).graphicsLayer { alpha = 0.3f + 0.7f * workingDotAlpha(phase, i) }.clip(Capsule).background(c.accent))
+        if (summary.isNotEmpty()) Text(summary, Modifier.padding(start = VeloTheme.space.s8), color = c.secondary, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun ToolKind.icon(): ImageVector = when (this) {
+    ToolKind.Run -> Icons.Default.Terminal
+    ToolKind.Read -> Icons.AutoMirrored.Filled.InsertDriveFile
+    ToolKind.Edit -> Icons.Default.Edit
+    ToolKind.Search -> Icons.Default.Search
+    ToolKind.Web -> Icons.Default.Language
+    ToolKind.Agent -> Icons.Default.Groups
+    ToolKind.Plan -> Icons.Default.Checklist
+    ToolKind.Ask -> Icons.Default.QuestionAnswer
+    ToolKind.Other -> Icons.Default.Build
+}
+
+/** What the agent did between two messages: one line, which opens to a line for each use and then to all it said. */
+@Composable
+private fun Tools(run: ToolRun, chat: ChatPane, live: Boolean, onLink: (String, Boolean) -> Unit) {
+    val c = VeloTheme.surface
+    val shape = rounded(VeloTheme.radii.group)
+    Column(Modifier.fillMaxWidth().clip(shape).background(VeloTheme.colors.raised)) {
+        val one = run.calls.singleOrNull()
+        if (one != null) return@Column Call(one, chat, live, onLink)
+        val open = chat.opened[run.id] == true
+        val failed = run.calls.count { it.failed }
+        // While it works, the line says what it does now and not how much it has done.
+        val now = run.calls.last().takeIf { live && it.result == null }
+        ToolLine(Icons.Default.Build.takeIf { now == null } ?: toolSummary(now!!).kind.icon(), open, onClick = { chat.opened[run.id] = !open }) {
+            if (now != null) CallText(now, Modifier.weight(1f))
+            else Text(runSummary(run.calls) + if (failed > 0) " · $failed failed" else "", Modifier.weight(1f), color = c.secondary, style = VeloTheme.type.value, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (open) for (call in run.calls) {
+            Box(Modifier.fillMaxWidth().height(VeloTheme.sizes.edge).background(c.divider))
+            Call(call, chat, live, onLink)
+        }
+    }
+}
+
+@Composable
+private fun ToolLine(icon: ImageVector, open: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val c = VeloTheme.surface
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open", role = Role.Button, onClick = onClick).heightIn(min = 44.dp)
+        .padding(horizontal = VeloTheme.space.s12, vertical = VeloTheme.space.s8), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(VeloTheme.medium(16.dp)), tint = c.secondary)
+        Spacer(Modifier.width(VeloTheme.space.s12))
+        content()
+        Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.padding(start = VeloTheme.space.s8).size(VeloTheme.sizes.iconSmall), tint = c.disabled)
+    }
+}
+
+@Composable
+private fun CallText(call: ToolCall, modifier: Modifier) {
+    val c = VeloTheme.surface
+    val s = toolSummary(call)
+    Text(buildAnnotatedString {
+        if (s.verb.isNotEmpty()) append("${s.verb} ")
+        if (s.code) withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.92.em, color = c.text)) { append(s.subject) } else append(s.subject)
+    }, modifier, color = c.secondary, style = VeloTheme.type.value, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun Call(call: ToolCall, chat: ChatPane, live: Boolean, onLink: (String, Boolean) -> Unit) {
+    val c = VeloTheme.surface
+    val space = VeloTheme.space
+    val key = "call-${call.id}"
+    val open = chat.opened[key] == true
+    ToolLine(toolSummary(call).kind.icon(), open, onClick = { chat.opened[key] = !open }) {
+        CallText(call, Modifier.weight(1f))
+        when {
+            call.failed -> Icon(Icons.Default.ErrorOutline, "Failed", Modifier.padding(start = space.s8).size(VeloTheme.sizes.statusIcon), tint = c.danger)
+            call.result == null && live -> Box(Modifier.padding(start = space.s8).size(VeloTheme.sizes.mark).clip(Capsule).background(c.accent))
+        }
+    }
+    if (open) SelectionContainer {
+        Column(Modifier.fillMaxWidth().padding(start = space.s12, end = space.s12, bottom = space.s12), verticalArrangement = Arrangement.spacedBy(space.s8)) {
+            for (d in remember(call.id, call.input) { toolDetails(call) }) when (d) {
+                is ToolDetail.Code -> CodeBlock(d.text, d.language, Modifier.heightIn(max = DetailMost), label = "")
+                is ToolDetail.Change -> CodeBlock(remember(d) { changeText(d) }, "diff", Modifier.heightIn(max = DetailMost), label = "Change")
+                is ToolDetail.Markdown -> MarkdownText(d.blocks, onLink)
+            }
+            val result = call.result
+            if (result == null) Text(if (live) "Running…" else "No result", color = c.secondary, style = VeloTheme.type.caption)
+            else if (result.isNotBlank()) CodeBlock(result, "", Modifier.heightIn(max = DetailMost), label = if (call.failed) "Failed" else "Result")
+        }
+    }
+}
+
+/** The tallest one part of a call's details is; it scrolls inside. */
+private val DetailMost = 320.dp
+
+/** The lines an edit took out, then the ones it put in. */
+internal fun changeText(d: ToolDetail.Change): String =
+    (if (d.old.isEmpty()) emptyList() else d.old.lines().map { "-$it" }).plus(if (d.new.isEmpty()) emptyList() else d.new.lines().map { "+$it" }).joinToString("\n")
+
+/** The question the agent's program waits at, with what it is about, and a button for each answer it offers. */
+@Composable
+private fun PromptCard(prompt: ScreenPrompt, answering: Boolean, onTerminal: () -> Unit, onChoose: (Int) -> Unit) {
+    val c = VeloTheme.surface
+    val space = VeloTheme.space
+    val shape = rounded(VeloTheme.radii.card)
+    Column(Modifier.fillMaxWidth().padding(horizontal = space.s12).padding(top = space.s8).clip(shape).background(VeloTheme.colors.raised)
+        .semantics { liveRegion = LiveRegionMode.Polite }.testTag("chat-prompt")) {
+        Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(space.s12), verticalArrangement = Arrangement.spacedBy(space.s8)) {
+            if (prompt.context.isNotEmpty()) Box(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
+                Text(prompt.context, color = c.secondary, style = chatMono())
+            }
+            if (prompt.question.isNotEmpty()) Text(prompt.question, color = c.text, style = VeloTheme.type.bodyStrong)
+            for ((i, option) in prompt.options.withIndex()) {
+                // One that takes words is answered from the message box.
+                if (option.typed) continue
+                Row(Modifier.fillMaxWidth().glass(rounded(VeloTheme.radii.group)).clickable(enabled = !answering, role = if (option.checked != null) Role.Checkbox else Role.Button) { onChoose(i) }
+                    .heightIn(min = VeloTheme.sizes.control).padding(horizontal = space.s12, vertical = space.s8).alpha(if (answering) 0.5f else 1f), verticalAlignment = Alignment.CenterVertically) {
+                    if (option.checked != null) Icon(if (option.checked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank, if (option.checked) "Chosen" else "Not chosen",
+                        Modifier.padding(end = space.s12).size(VeloTheme.sizes.iconSmall), tint = if (option.checked) c.accent else c.secondary)
+                    Column(Modifier.weight(1f)) {
+                        Text(option.label, color = c.onGlass, style = VeloTheme.type.control)
+                        if (option.detail.isNotEmpty() && option.detail != option.label) Text(option.detail, Modifier.padding(top = 2.dp), color = c.secondary, style = VeloTheme.type.caption)
+                    }
+                }
+            }
+            if (prompt.submit) VeloButton("Submit", { onChoose(prompt.options.size) }, Modifier.fillMaxWidth(), ButtonKind.Primary, enabled = !answering && prompt.options.any { it.checked == true })
+            Text("Answer in the terminal", Modifier.clickable(role = Role.Button, onClick = onTerminal).padding(vertical = space.s8), color = c.accent, style = VeloTheme.type.caption)
+        }
+    }
+}
+
+/**
+ * Opens the system's picker for a file of the message. It belongs to the whole chat, not to the message box: the picker
+ * covers Velo, the connection can rest meanwhile, and the box is then not there to take what was picked.
+ */
+@Composable
+private fun rememberAttach(chat: ChatPane): (AttachAction) -> Unit {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val draft = chat.draft
+        if (uri == null || !draft.editable) draft.loading = false
+        else {
+            scope.launch {
+                try {
+                    draft.attach(runInterruptible(Dispatchers.IO) { context.contentResolver.loadDocument(uri) })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    draft.loadError = e.localizedMessage ?: "Could not read the file."
+                } finally {
+                    draft.loading = false
+                }
+            }
+        }
+    }
+    return attach@{ action ->
+        val draft = chat.draft
+        val mime = action.mime ?: return@attach draft.removeLoadError()
+        if (!draft.editable || draft.loading) return@attach
+        draft.removeLoadError()
+        draft.loading = true
+        try { picker.launch(arrayOf(mime)) } catch (_: ActivityNotFoundException) {
+            draft.loading = false
+            draft.loadError = "No document picker is available."
+        }
+    }
+}
+
+@Composable
+private fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester, attach: (AttachAction) -> Unit, isCurrent: () -> Boolean, sendAnswer: (ScreenPrompt, Int, String) -> Unit) {
+    val c = VeloTheme.surface
+    val space = VeloTheme.space
+    val draft = chat.draft
+    val prompt = chat.prompt
+    // The row of the question that takes words, when it has one and takes one answer.
+    val typed = prompt?.takeIf { !it.multiple }?.options?.indexOfFirst { it.typed }?.takeIf { it >= 0 }
+    val blocked = prompt != null && typed == null
+    val scope = rememberCoroutineScope()
+    val ready = draft.ready && !blocked && !chat.answering && (typed == null || draft.text.isNotBlank() && draft.attachments.isEmpty())
+    fun send() {
+        if (!ready) return
+        if (prompt != null && typed != null) {
+            // One row of a menu takes one line.
+            sendAnswer(prompt, typed, draft.text.trim().replace(Regex("\\s*\\n\\s*"), " "))
+            draft.text = ""
+        } else scope.launch { chat.send(isCurrent()) }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = space.s12, vertical = space.s8), verticalArrangement = Arrangement.spacedBy(space.s8)) {
+        (chat.problem ?: draft.problem(true))?.let {
+            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = c.dangerText, style = VeloTheme.type.caption)
+        }
+        if (chat.leftover.isNotEmpty() && !working && !draft.sending) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Unsent in the terminal, and sent first: ${chat.leftover}", Modifier.weight(1f), color = c.warning, style = VeloTheme.type.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (chat.takesLeftover) VeloButton("Edit here", { scope.launch { chat.takeLeftover() } }, Modifier.padding(start = space.s8), small = true)
+        }
+        for (file in draft.attachments) Row(Modifier.glass().heightIn(min = 36.dp).padding(start = space.s12), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.AttachFile, null, Modifier.size(VeloTheme.sizes.statusIcon), tint = c.secondary)
+            Text(file.name, Modifier.padding(start = space.s8).weight(1f, fill = false), color = c.onGlass, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            RowIconButton(Icons.Default.Close, "Remove ${file.name}", { draft.removeAttachment(file) })
+        }
+        Row(Modifier.fillMaxWidth().glass(rounded(VeloTheme.radii.pill)), verticalAlignment = Alignment.Bottom) {
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                RowIconButton(Icons.Default.Add, if (draft.loading) "Loading a file" else "Attach", { menu = true }, enabled = draft.editable && !draft.loading && prompt == null)
+                VeloMenu(menu, { menu = false }) {
+                    for (item in attachMenu(draft.removable)) MenuItem(item.label, { menu = false; attach(item.action) })
+                }
+            }
+            BasicTextField(draft.text, { if (draft.editable) { draft.text = it; chat.problem = null } },
+                Modifier.weight(1f).padding(vertical = space.s12).testTag("chat-field").focusRequester(focus).onPreviewKeyEvent {
+                    // A hardware keyboard's Enter sends, as in other chats; Shift+Enter breaks the line.
+                    if (it.key != Key.Enter || it.isShiftPressed || it.nativeKeyEvent.flags and android.view.KeyEvent.FLAG_SOFT_KEYBOARD != 0) return@onPreviewKeyEvent false
+                    if (it.type == KeyEventType.KeyDown) send()
+                    true
+                },
+                enabled = !blocked, textStyle = chatBody().copy(color = c.text), maxLines = 6, cursorBrush = SolidColor(c.accent)) { field ->
+                Box {
+                    if (draft.text.isEmpty()) Text(when {
+                        blocked -> "Choose an answer first"
+                        typed != null -> "Or write your own answer"
+                        else -> "Message ${chat.agent.label}"
+                    }, color = c.secondary, style = chatBody(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    field()
+                }
+            }
+            if (working && draft.text.isEmpty() && draft.attachments.isEmpty()) RoundAction(Icons.Default.Stop, "Interrupt", true) { scope.launch { chat.interrupt() } }
+            else RoundAction(Icons.Default.ArrowUpward, if (draft.sending) "Sending" else "Send", ready, ::send)
+        }
+    }
+}
+
+@Composable
+private fun RoundAction(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = VeloTheme.surface
+    // The whole touch target is a control's; the disc in it is smaller, so that the box keeps one line's height.
+    Box(Modifier.size(VeloTheme.sizes.control).clip(Capsule).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag("chat-send"), Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(Capsule).background(if (enabled) c.accent else c.selected), Alignment.Center) {
+            Icon(icon, label, Modifier.size(VeloTheme.sizes.iconSmall), tint = if (enabled) c.onAccent else c.disabled)
+        }
+    }
+}

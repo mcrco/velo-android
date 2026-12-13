@@ -82,6 +82,8 @@ internal fun AppearanceSettings(host: SettingsHost, openFont: () -> Unit) {
                 Summary(highlight.preset?.label ?: "Custom ${hexOf(highlight.rgb)}", "appearance-highlight-value")
                 Box(Modifier.size(VeloTheme.space.s12).background(opaque(highlight.rgb), CircleShape))
             }
+            GroupDivider()
+            SwitchRow("Show coding agents as a chat", s.agentChat, s::saveAgentChat, subtitle = AgentChatCaption, tag = "appearance-agent-chat")
         }
         GroupHeader("Terminal", Modifier.testTag("appearance-terminal-header"))
         GroupCard(Modifier.testTag("appearance-terminal-group")) {
@@ -381,3 +383,5 @@ private fun CursorThicknessSetting(host: SettingsHost, motion: Float) {
 
 /** What the cursor's thickness slider is called, by a screen reader as on the row. */
 private const val CursorThicknessName = "Thickness"
+
+internal const val AgentChatCaption = "The terminal stays one tap away."

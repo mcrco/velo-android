@@ -38,11 +38,12 @@ pub fn blockTag(block: []const u8) []const u8 {
 }
 
 test "nameThread: the name is cut to the 15 bytes the kernel keeps" {
+    if (builtin.os.tag != .linux) return error.SkipZigTest;
     const Named = struct {
         var got: [16:0]u8 = @splat(0);
         fn run() void {
             nameThread("velo-draw-", "123456");
-            _ = std.posix.prctl(.GET_NAME, .{@intFromPtr(&got)}) catch {};
+            if (builtin.os.tag == .linux) _ = std.posix.prctl(.GET_NAME, .{@intFromPtr(&got)}) catch {};
         }
     };
     const thread = try std.Thread.spawn(.{}, Named.run, .{});

@@ -73,7 +73,7 @@ internal class ComposerTarget(val conn: HostConnection, val session: String, val
 /** How long the dialog shows the check and "Sent" after a confirmed send, before it closes by itself. */
 internal const val SENT_SHOWN_MS = 900L
 
-private fun ContentResolver.loadDocument(uri: Uri): ComposerAttachment {
+internal fun ContentResolver.loadDocument(uri: Uri): ComposerAttachment {
     if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw IOException("Choose a document from the file picker.")
     val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
     val (name, size) = query(uri, columns, null, null, null)?.use { cursor ->

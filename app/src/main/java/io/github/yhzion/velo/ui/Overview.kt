@@ -2397,6 +2397,8 @@ internal fun TabStage(
     input: TerminalInputView, controls: Boolean, haptics: Boolean, handles: PaneHandles?, strip: StripSource, onFocus: (String) -> Unit,
     onDismiss: (String) -> Unit, onMoved: (block: String, place: MovePlace, before: List<WindowInfo>) -> Unit,
     grid: Boolean, fontSize: Float, railOnLeft: Boolean = false,
+    /** Something else is shown in the panes' place: they are drawn as previews, which take no terminal and ask for no size. */
+    behind: Boolean = false,
 ) {
     val density = LocalDensity.current
     val view = LocalView.current
@@ -2686,7 +2688,7 @@ internal fun TabStage(
                                 { inView(overview.placed(w.id, boxAt(slot, overview.progress, overview.scroll)), stage) }, overview.stills)
                         }
                         CompositionLocalProvider(LocalPaneStill provides still) {
-                            WindowPanes(conn, drawn, focused, gap, radius, input, preview = role == PaneRole.Preview, controls = controls, haptics = haptics, handles = handles.takeIf { controls && role == PaneRole.Shown && !showing }, returning = returning,
+                            WindowPanes(conn, drawn, focused, gap, radius, input, preview = role == PaneRole.Preview || behind, controls = controls, haptics = haptics, handles = handles.takeIf { controls && role == PaneRole.Shown && !showing }, returning = returning,
                                 focusMark = { 1f - overview.progress }, onFinger = { finger[0] = it }, onFocus = onFocus)
                         }
                     }

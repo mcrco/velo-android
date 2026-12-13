@@ -113,6 +113,8 @@ object VeloCore {
     @JvmStatic external fun panePointerScroll(core: Long, block: String, dxPx: Float, dyPx: Float, xPx: Float, yPx: Float)
     @JvmStatic external fun paneFind(core: Long, block: String, needle: String, direction: Int, topInsetPx: Int, options: Int): Long
     @JvmStatic external fun paneCopy(core: Long, block: String, viewport: Boolean): String
+    /** The whole screen of the pane's program, a line per row, whatever of it is shown; with [typed] without the hints a program draws faint. */
+    @JvmStatic external fun paneScreenText(core: Long, block: String, typed: Boolean): String
     @JvmStatic external fun paneCopyModeKey(core: Long, block: String, key: Int, extend: Boolean): Boolean
     /** Moves the pane's viewport over its local history ([PaneJump.ordinal]); true when it moved. The program gets no input. */
     @JvmStatic external fun paneJump(core: Long, block: String, to: Int): Boolean

@@ -81,6 +81,15 @@ internal sealed interface RexTap : LinkTap {
  */
 private val directSchemes = setOf("http", "https", "mailto")
 
+/** A link of an agent's reply as a link of its terminal: a web address, one to the remote's own loopback, or a file there. */
+internal fun chatLink(target: String, shown: Boolean): TerminalLink {
+    val scheme = target.substringBefore(':', "").lowercase()
+    val url = scheme.length > 1 && scheme != "file" && scheme.all { it.isLetterOrDigit() || it in "+-." } && target.substringAfter(':').firstOrNull()?.isDigit() == false
+    // `src/Main.kt:12` and `Main.kt#L12` name a line; the file is what is opened.
+    val kind = if (!url) "file" else if (loopbackLink(target) != null) "localhost" else "url"
+    return TerminalLink(kind, if (url) target else target.replace(Regex("(?:#L\\d+(?:-L?\\d+)?|(?::\\d+){1,2})$"), ""), set = true, shown = shown)
+}
+
 /** What the app does with a tap on [link]; null leaves the tap to the pane (focus, keyboard). */
 internal fun linkTap(link: TerminalLink): LinkTap? {
     val tap = shownLinkTap(link)

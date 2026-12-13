@@ -4056,6 +4056,14 @@ pub const Core = struct {
         return entry.pane.viewportText(gpa);
     }
 
+    /// The whole screen of the pane's program (`Pane.screenText`). Caller frees.
+    pub fn paneScreenText(self: *Core, gpa: Allocator, block: []const u8, typed: bool) ![]u8 {
+        self.lock.lock();
+        defer self.lock.unlock();
+        const entry = self.entries.get(block) orelse return error.UnknownBlock;
+        return entry.pane.screenText(gpa, typed);
+    }
+
     /// True once the pane of `block` shows the terminal's snapshot.
     pub fn paneReady(self: *Core, block: []const u8) bool {
         self.lock.lock();

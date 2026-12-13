@@ -3124,6 +3124,23 @@ test "reader formats only visible cells independently of the selection" {
     try std.testing.expectEqualStrings("fir\nsec", clipped);
 }
 
+test "the program's screen is read whole, and without the hint of an empty field" {
+    const p = try newPane();
+    defer p.destroy();
+    p.setFontSizePx(10);
+    p.resize(14, 3, 6, 12);
+    p.surface_w = 3 * 6;
+    p.surface_h = 12;
+    p.write("gone\r\nfirst line\r\n> \x1b[2mhint\x1b[0m\r\n> \x1b[90mhint\x1b[0m typed");
+    _ = c.ghostty_terminal_scroll_viewport(p.term, .{ .tag = c.GHOSTTY_TERMINAL_SCROLL_VIEWPORT_TOP });
+    const all = try p.screenText(std.testing.allocator, false);
+    defer std.testing.allocator.free(all);
+    try std.testing.expectEqualStrings("first line\n> hint\n> hint typed", all);
+    const typed = try p.screenText(std.testing.allocator, true);
+    defer std.testing.allocator.free(typed);
+    try std.testing.expectEqualStrings("first line\n>\n>      typed", typed);
+}
+
 fn expectReaderText(p: *Pane, expected: []const u8) !void {
     const text = try p.viewportText(std.testing.allocator);
     defer std.testing.allocator.free(text);

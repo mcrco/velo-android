@@ -121,6 +121,8 @@ private fun alertKind(kind: PaneAlertKind, ko: String): List<SettingEntry> {
 internal val SettingsCatalog: List<SettingEntry> = listOf(
     SettingEntry("Size", "크기", Appearance, tag = "appearance-size", words = "interface size, ui size, scale, 화면 크기, 인터페이스"),
     SettingEntry("Pane style", "창 스타일", Appearance, tag = "appearance-pane-style", words = "padding, compact, comfortable, 여백"),
+    SettingEntry("Show coding agents as a chat", "코딩 에이전트를 채팅으로 보기", Appearance, tag = "appearance-agent-chat", subtitle = AgentChatCaption,
+        words = "chat, agent, claude, codex, antigravity, agy, markdown, conversation, 채팅, 대화, 에이전트"),
     SettingEntry("Highlight color", "강조 색", Appearance, SettingsLevel.Highlight, words = "accent, active pane, colour, 활성 창, 색상, 하이라이트"),
     SettingEntry("Custom color", "사용자 지정 색", Appearance, SettingsLevel.Highlight, "appearance-highlight-picker",
         words = "custom, highlight, color picker, saturation, brightness, 사용자 지정, 색상 선택",

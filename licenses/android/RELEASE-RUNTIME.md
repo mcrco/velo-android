@@ -1,6 +1,6 @@
 # Android release runtime inputs
 
-This inventory comes from a local minified ARM64 release build, not the final production-signed APK. The 107 distinct coordinates below identify resolved AAR/JAR inputs, not a claim that R8 retained every input. BOMs and constraints are not artifacts.
+This inventory comes from a local minified ARM64 release build, not the final production-signed APK. The 112 distinct coordinates below identify resolved AAR/JAR inputs, not a claim that R8 retained every input. BOMs and constraints are not artifacts.
 
 ## AndroidX (including the Android variants)
 
@@ -102,6 +102,18 @@ MIT terms and attribution in [the artifact license](checker-qual-3.43.0-LICENSE.
 
 ```text
 org.checkerframework:checker-qual:3.43.0
+```
+
+## Markdown
+
+commonmark-java is BSD-2-Clause ([license](commonmark-0.33.0-LICENSE.txt)); autolink-java is MIT ([license](autolink-0.12.0-LICENSE.txt)).
+
+```text
+org.commonmark:commonmark-ext-autolink:0.33.0
+org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0
+org.commonmark:commonmark-ext-gfm-tables:0.33.0
+org.commonmark:commonmark:0.33.0
+org.nibor.autolink:autolink:0.12.0
 ```
 
 ## Empty conflict-resolution artifact

@@ -251,6 +251,9 @@ class Settings internal constructor(
         private set
     var keepKeyboard by mutableStateOf(prefs.getBoolean("keepKeyboard", false))
         private set
+    /** Agents whose conversation Velo can read open as a chat (Workspace → Agent chat); off, as their terminals. */
+    var agentChat by mutableStateOf(prefs.getBoolean("agentChat", true))
+        private set
     /** Settings › Keyboard › Typing › Open keyboard from its button only (#654): a tap on a pane only selects it. Off until turned on. */
     var keyboardButtonOnly by mutableStateOf(prefs.getBoolean("keyboardButtonOnly", false))
         private set
@@ -428,6 +431,7 @@ class Settings internal constructor(
     }
     fun saveHaptics(v: Boolean) { haptics = v; prefs.edit().putBoolean("haptics", v).apply() }
     fun saveKeepKeyboard(v: Boolean) { keepKeyboard = v; prefs.edit().putBoolean("keepKeyboard", v).apply() }
+    fun saveAgentChat(v: Boolean) { agentChat = v; prefs.edit().putBoolean("agentChat", v).apply() }
     fun saveKeyboardButtonOnly(v: Boolean) { keyboardButtonOnly = v; prefs.edit().putBoolean("keyboardButtonOnly", v).apply() }
     fun saveKeySounds(v: Boolean) { keySounds = v; prefs.edit().putBoolean("keySounds", v).apply(); onKeySoundSetting() }
     fun saveKeySound(v: String) { keySound = v; prefs.edit().putString("keySound", v).apply(); onKeySoundSetting() }

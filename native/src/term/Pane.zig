@@ -2651,6 +2651,40 @@ pub const Pane = struct {
         return text.toOwnedSlice(gpa);
     }
 
+    /// The program's whole screen, a line per row, whatever of it a surface shows and wherever the pane is scrolled:
+    /// what the program shows now, for the app to read. With `typed` the cells a program draws faint or in the
+    /// palette's bright black are blank: a hint in an empty field is drawn so, and words someone typed are not.
+    pub fn screenText(self: *Pane, gpa: std.mem.Allocator, typed: bool) ![]u8 {
+        self.lock.lock();
+        defer self.lock.unlock();
+        const cols = self.termU16(c.GHOSTTY_TERMINAL_DATA_COLS);
+        const rows = self.termU16(c.GHOSTTY_TERMINAL_DATA_ROWS);
+        var text: std.ArrayList(u8) = .empty;
+        defer text.deinit(gpa);
+        for (0..rows) |row| {
+            const line = text.items.len;
+            for (0..cols) |col| {
+                var ref: c.GhosttyGridRef = .{};
+                const point: c.GhosttyPoint = .{ .tag = c.GHOSTTY_POINT_TAG_ACTIVE, .value = .{ .coordinate = .{ .x = @intCast(col), .y = @intCast(row) } } };
+                if (c.ghostty_terminal_grid_ref(self.term, point, &ref) != c.GHOSTTY_SUCCESS) return error.FormatFailed;
+                var raw: c.GhosttyCell = undefined;
+                var wide: c.GhosttyCellWide = undefined;
+                var style: c.GhosttyStyle = undefined;
+                if (c.ghostty_grid_ref_cell(&ref, &raw) != c.GHOSTTY_SUCCESS or
+                    c.ghostty_cell_get(raw, c.GHOSTTY_CELL_DATA_WIDE, &wide) != c.GHOSTTY_SUCCESS or
+                    c.ghostty_grid_ref_style(&ref, &style) != c.GHOSTTY_SUCCESS) return error.FormatFailed;
+                if (wide != c.GHOSTTY_CELL_WIDE_NARROW and wide != c.GHOSTTY_CELL_WIDE_WIDE) continue;
+                const muted = typed and (style.flags & c.GHOSTTY_STYLE_FLAG_FAINT != 0 or
+                    style.fg_color.tag == c.GHOSTTY_STYLE_COLOR_PALETTE and style.fg_color.value.palette == 8);
+                if (muted or style.flags & c.GHOSTTY_STYLE_FLAG_INVISIBLE != 0) try text.append(gpa, ' ') else try appendCellText(gpa, &text, &ref);
+            }
+            text.shrinkRetainingCapacity(line + std.mem.trimEnd(u8, text.items[line..], " ").len);
+            try text.append(gpa, '\n');
+        }
+        text.shrinkRetainingCapacity(std.mem.trimEnd(u8, text.items, "\n").len);
+        return text.toOwnedSlice(gpa);
+    }
+
     fn appendCellText(gpa: std.mem.Allocator, text: *std.ArrayList(u8), ref: *const c.GhosttyGridRef) !void {
         var stack: [8]u32 = undefined;
         var points: []u32 = &stack;

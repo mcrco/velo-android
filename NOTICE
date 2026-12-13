@@ -50,6 +50,12 @@ also credits Barcode4J contributors, including Jeremias Märki and Dietmar Bürk
 See licenses/android/zxing-core-3.5.4-LICENSE.txt and
 licenses/android/zxing-core-3.5.4-NOTICE.txt.
 
+The chat view reads Markdown with commonmark-java 0.33.0 and its tables,
+strikethrough and autolink extensions (BSD-2-Clause), and finds links with
+autolink-java 0.12.0 (MIT). Both are Copyright (c) 2015 Robin Stocker. See
+licenses/android/commonmark-0.33.0-LICENSE.txt and
+licenses/android/autolink-0.12.0-LICENSE.txt.
+
 Bundled fonts (licenses/fonts/)
 ------------------------------
 The font-specific notices accompany the binaries in app/src/main/assets/fonts/.

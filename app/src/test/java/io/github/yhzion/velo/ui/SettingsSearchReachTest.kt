@@ -137,6 +137,7 @@ class SettingsSearchReachTest {
     /** Where each setting's find goes, by its name, while nothing it waits for holds it back. */
     private fun expected(): Map<String, SettingsRoute> = linkedMapOf(
         "Size" to route(Appearance, setting = "appearance-size"),
+        "Show coding agents as a chat" to route(Appearance, setting = "appearance-agent-chat"),
         "Pane style" to route(Appearance, setting = "appearance-pane-style"),
         "Highlight color" to route(Appearance, Highlight),
         "Custom color" to route(Appearance, Highlight, "appearance-highlight-picker"),

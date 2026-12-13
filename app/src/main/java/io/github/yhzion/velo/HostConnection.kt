@@ -3,6 +3,7 @@ package io.github.yhzion.velo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -12,6 +13,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.yhzion.velo.chat.ChatAgent
+import io.github.yhzion.velo.chat.ChatLog
+import io.github.yhzion.velo.chat.ChatLogBuilder
 import io.github.yhzion.velo.core.CoreListener
 import io.github.yhzion.velo.core.ConnectionEnds
 import io.github.yhzion.velo.core.FailureReason
@@ -35,6 +39,7 @@ import io.github.yhzion.velo.ui.SEARCH_COLORS_SETTING
 import io.github.yhzion.velo.ui.searchColorsSetting
 import io.github.yhzion.velo.ui.SearchFindGate
 import io.github.yhzion.velo.ui.theme.VeloPalettes
+import io.github.yhzion.velo.ui.ChatPanes
 import io.github.yhzion.velo.ui.ComposerAttachment
 import io.github.yhzion.velo.ui.ForwardAnswer
 import io.github.yhzion.velo.ui.PortsAnswer
@@ -797,6 +802,8 @@ open class HostConnection(
             if (destroyed) -1L else VeloCore.paneFind(core, block, needle, direction, topInsetPx, options)
         }
     }
+    /** The whole screen of the pane's program ([VeloCore.paneScreenText]); "" while there is none. */
+    fun screenText(block: String, typed: Boolean = false): String = if (destroyed) "" else VeloCore.paneScreenText(core, block, typed)
     fun viewportText(block: String): String = if (destroyed) "" else VeloCore.paneCopy(core, block, true)
     /** Select the word at pane-local pixel (x, y), or clear on a blank cell. */
     fun selectWord(block: String, x: Float, y: Float) {
@@ -869,7 +876,7 @@ open class HostConnection(
     internal fun downloadRelease(ticket: String, generation: Long): Boolean = VeloCore.downloadRelease(core, ticket, generation)
 
     /** No thread but main calls the core: it may be destroyed. */
-    private fun idle() = !composerRunning && !downloadRunning && forwardWorkers == 0
+    private fun idle() = !composerRunning && !downloadRunning && forwardWorkers == 0 && chatWorkers == 0
 
     /**
      * Runs [work] on a thread of its own that may call the core, then [done] on main with its
@@ -891,6 +898,64 @@ open class HostConnection(
             }
         }, name).start()
     }
+
+    /** The conversations now followed, each on threads of its own that hold the core. Owned on main, as [composerRunning]. */
+    private var chatWorkers = 0
+    private val chats = HashSet<Long>()
+    /** What the chat view keeps of each pane while another is shown ([ChatPanes]). */
+    internal val chatPanes = ChatPanes()
+
+    /**
+     * Follows the conversation of the [agent] in the terminal [block]: [onLog] gets it on main each time it changed,
+     * the first time once all that was said so far is there. [onEnd] runs once on main with "OK" when the agent's
+     * process has gone, else with the name of the error (`VeloCore.chatFollow`). [script] is the reader that runs on
+     * the agent's machine. Returns the number [keepChat] and [stopChat] take, or 0, with [onEnd] called, when it cannot start.
+     */
+    internal fun followChat(session: String, block: String, agent: ChatAgent, script: String, onLog: (ChatLog) -> Unit, onEnd: (String) -> Unit): Long {
+        val chat = if (destroyed) 0L else VeloCore.chatOpen(core)
+        val pipe = if (chat == 0L) null else try { ParcelFileDescriptor.createPipe() } catch (_: java.io.IOException) { null }
+        if (pipe == null) {
+            main.post { onEnd("NotConnected") }
+            return 0L
+        }
+        chats += chat
+        chatWorkers++
+        val (from, to) = pipe[0] to pipe[1]
+        // Reads until the pipe's other end closes, whatever became of the chat: the core's write must never wait for it.
+        val reader = Thread({
+            val log = ChatLogBuilder()
+            try {
+                ParcelFileDescriptor.AutoCloseInputStream(from).bufferedReader().use { lines ->
+                    while (true) {
+                        log.accept(lines.readLine() ?: break)
+                        if (!lines.ready()) log.take()?.let { now -> main.post { if (chat in chats) onLog(now) } }
+                    }
+                }
+            } catch (e: java.io.IOException) {
+                Log.w(CHAT_LOG, "the conversation's pipe ended", e)
+            }
+        }, "chat-read")
+        Thread({
+            val end = runCatching { VeloCore.chatFollow(core, chat, session, block, agent.wire, script, to.fd) }.getOrNull() ?: "Failed"
+            runCatching { to.close() }
+            reader.join()
+            main.post {
+                chatWorkers--
+                val stopped = !chats.remove(chat)
+                if (destroyed && idle()) destroyCore()
+                if (end != "OK" && end != "Canceled") Log.i(CHAT_LOG, "conversation ended: $end")
+                onEnd(if (stopped) "Canceled" else end)
+            }
+        }, "chat-follow").start()
+        reader.start()
+        return chat
+    }
+
+    /** The phone still shows the conversation [chat]: its reader ends by itself after some minutes without this. */
+    internal fun keepChat(chat: Long) { if (!destroyed && chat in chats) VeloCore.chatKeep(core, chat) }
+
+    /** Ends [chat]: no log of it comes any more. */
+    internal fun stopChat(chat: Long) { if (chats.remove(chat) && !destroyed) VeloCore.chatStop(core, chat) }
 
     /**
      * Forwards the port of [link] to the phone for a tap on it in the terminal [block], and calls
@@ -1111,6 +1176,7 @@ open class HostConnection(
         for (done in screens) main.post { done(null) }
         // A download that waits for an answer or streams a file ends now ([endDownload]).
         if (downloadRunning) VeloCore.downloadCancel(core)
+        for (chat in chats) VeloCore.chatStop(core, chat)
         if (idle()) destroyCore()
     }
 
@@ -1298,6 +1364,7 @@ open class HostConnection(
         const val SELECTION_LOG = "velo.selection"
         /** The logcat tag of port forwards. */
         const val FORWARD_LOG = "velo.forward"
+        const val CHAT_LOG = "velo.chat"
         /** A dial that waited for the CA export (#253): how long. */
         const val CAS_LOG = "velo.cas"
         /**

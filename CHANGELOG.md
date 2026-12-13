@@ -4,6 +4,10 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+### Added
+
+- Chat: a pane running Claude Code, Codex or Antigravity (agy) opens as a conversation, with formatted replies, folded tool calls, buttons for its questions and approvals, and a message box with attachments. The terminal is one tap away, and the chat leaves the size of the computer's window alone. Settings → Appearance turns it off.
+
 ## 2.38.0 - 2026-12-13
 
 ### Changed

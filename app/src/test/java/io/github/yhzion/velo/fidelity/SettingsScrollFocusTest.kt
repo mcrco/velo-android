@@ -323,7 +323,7 @@ class SettingsScrollFocusTest(private val width: ScanWidth) {
             val content = bounds("appearance-content").bottom - bounds("settings-page-title").top
             val margin = bounds("appearance-content").bottom - bounds("appearance-terminal-group").bottom
             assertEquals("Appearance bottom inset", 24f, margin.value, .5f)
-            assertTrue("Appearance: $content in $viewport", content <= viewport * 1.1f)
+            assertTrue("Appearance: $content in $viewport", content <= viewport * 1.2f)
         }
     }
 

@@ -127,6 +127,8 @@ class ShadowVeloCore {
         @JvmStatic @Implementation fun paneCopy(core: Long, block: String, viewport: Boolean): String = paneText[block] ?: ""
 
         /** UI tests stop at JNI; test_pane exercises the same key codes on a real Ghostty history. */
+        @JvmStatic @Implementation fun paneScreenText(core: Long, block: String, typed: Boolean): String = paneText[block] ?: ""
+        @JvmStatic @Implementation fun chatOpen(core: Long): Long = 0L
         @JvmStatic @Implementation fun paneCopyModeKey(core: Long, block: String, key: Int, extend: Boolean): Boolean {
             events += "copy-mode $block $key $extend"
             if (key == android.view.KeyEvent.KEYCODE_ESCAPE) selection = ""

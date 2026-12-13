@@ -849,6 +849,19 @@ export fn Java_io_github_yhzion_velo_core_VeloCore_paneCopy(
     return jni.newString(gpa, env, text orelse "") orelse jni.newString(gpa, env, "");
 }
 
+/// paneScreenText(core: Long, block: String, typed: Boolean): String
+/// The whole screen of the pane's program (`Pane.screenText`); "" when the pane is unavailable.
+export fn Java_io_github_yhzion_velo_core_VeloCore_paneScreenText(env: Env, _: c.jclass, core: c.jlong, block: c.jstring, typed: c.jboolean) callconv(.c) c.jstring {
+    const text: ?[]u8 = read: {
+        const self = handleFrom(core) orelse break :read null;
+        const block_text = Text.init(env, block) orelse break :read null;
+        defer block_text.deinit();
+        break :read self.core.paneScreenText(gpa, block_text.bytes, typed != 0) catch null;
+    };
+    defer if (text) |bytes| gpa.free(bytes);
+    return jni.newString(gpa, env, text orelse "") orelse jni.newString(gpa, env, "");
+}
+
 /// paneBracketedPaste(core: Long, block: String): Boolean
 /// False when the pane is unavailable: the paste is then asked about, never framed unseen.
 export fn Java_io_github_yhzion_velo_core_VeloCore_paneBracketedPaste(

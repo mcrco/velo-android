@@ -117,7 +117,7 @@ class AppearancePagesTest {
         beside("workspace-rail-position")
         beside("workspace-minimized", "menu")
         beside("workspace-last-tab")
-        assertTrue("Appearance $appearance", appearance.bottom - appearance.top <= 720.dp)
+        assertTrue("Appearance $appearance", appearance.bottom - appearance.top <= 790.dp)
         assertTrue("Workspace $workspace", workspace.bottom - workspace.top <= 700.dp)
         compose.onNodeWithContentDescription("Grid").performClick()
         compose.onNode(isSelectable() and hasContentDescription("Keep the session")).assertIsSelected()

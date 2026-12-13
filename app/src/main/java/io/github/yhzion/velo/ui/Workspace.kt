@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Text
 import android.os.Build
@@ -25,6 +26,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,6 +70,7 @@ import io.github.yhzion.velo.newTabShortcut
 import io.github.yhzion.velo.shortcutLabels
 import io.github.yhzion.velo.PaneAddress
 import io.github.yhzion.velo.LocalPaneOpenRules
+import io.github.yhzion.velo.chat.ChatAgent
 import io.github.yhzion.velo.core.PaneJump
 import io.github.yhzion.velo.core.Remote
 import io.github.yhzion.velo.core.SshRouteDraft
@@ -81,7 +84,9 @@ import io.github.yhzion.velo.ui.theme.VeloButton
 import io.github.yhzion.velo.ui.theme.KeyTouch
 import io.github.yhzion.velo.ui.theme.ShownTap
 import io.github.yhzion.velo.ui.theme.VeloDialog
+import io.github.yhzion.velo.ui.theme.GlassIconButton
 import io.github.yhzion.velo.ui.theme.VeloTheme
+import io.github.yhzion.velo.ui.theme.rounded
 import io.github.yhzion.velo.ui.theme.UiSize
 import io.github.yhzion.velo.ui.theme.veloSizes
 import io.github.yhzion.velo.ui.theme.feel
@@ -706,6 +711,12 @@ internal fun Workspace(
     var pickingPane by remember(conn, state.session, window?.id) { mutableStateOf(false) }
     val visiblePanes = window?.let(::keyboardPaneBlocks).orEmpty()
     val focused = state.focused?.takeIf { it in visiblePanes } ?: visiblePanes.firstOrNull()
+    // The chat in the place of the panes, while the pane that takes the keys runs an agent it can read. The overview
+    // and everything else that shows the panes as they are takes it away for that time. Without titles: a new one
+    // composes the chat's heading and not the workspace.
+    val chatAgent = focused?.let { ChatAgent.of(conn.steady.blocks[it]?.icon) }
+    val chatPane = if (chatAgent == null || focused == null || state.session == null || !conn.chatPanes.shows(focused, app.settings.agentChat)) null
+        else conn.chatPanes.of(conn, state.session, focused, chatAgent)
     var autoSplitTarget by remember(conn, state.session, window?.id) { mutableStateOf<String?>(null) }
     var autoSplitIme by remember(conn) { mutableStateOf<Boolean?>(null) }
     fun autoSplit(block: String) {
@@ -882,7 +893,9 @@ internal fun Workspace(
         confirm != null || composer != null || renaming != null || transferring != null || adding || removing != null || keyboardPaste != null ||
         resetting != null ||
         linkQuestion != null || forwardPort != null || files.download?.shown == true || files.question != null || overview.paneMove != null
-    val canAcceptInput = keyboardPanes.isNotEmpty() && !overlayOpen
+    // The chat has a field of its own: the terminal under it takes no keys.
+    val chatShown = chatPane != null && !overviewVisible && !overview.pinching && !panesHidden && activeSearch == null && copyModeFor == null
+    val canAcceptInput = keyboardPanes.isNotEmpty() && !overlayOpen && !chatShown
     // The workspace's touch count and whether a finger is down anywhere: every pointer of the workspace passes
     // the root's view, so the count rises with each finger that lands and pressedNow follows them all (#384).
     // The count is of the panes, key bar and rail; pressedNow also sees the system bars, the cut-out and the
@@ -1053,8 +1066,17 @@ internal fun Workspace(
         if (show) input.showTerminalKeyboard() else input.hideTerminalKeyboard()
         paletteImeRequest = null
     }
+    val chatField = remember(conn) { androidx.compose.ui.focus.FocusRequester() }
+    val softKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // A keyboard that was up for the terminal types into nothing once the chat is there.
+    LaunchedEffect(chatShown, chatPane) { if (chatShown && input.hasFocus()) input.hideTerminalKeyboard() }
     fun toggleKeyboard() {
-        if (keyboard) input.hideTerminalKeyboard() else if (canType) input.showTerminalKeyboard()
+        if (chatShown) {
+            if (keyboard) softKeyboard?.hide() else if (connected) {
+                chatField.requestFocus()
+                softKeyboard?.show()
+            }
+        } else if (keyboard) input.hideTerminalKeyboard() else if (canType) input.showTerminalKeyboard()
     }
     // What Rex users ask of this phone other than a link (#803, #804), while this workspace is on screen: a session of any
     // remote is shown as a tap on it in the sidebar does, the keyboard of this remote's terminal opens and closes, a tab is
@@ -1199,7 +1221,7 @@ internal fun Workspace(
             val paneBox = remember { mutableStateOf<Rect?>(null) }
             // And the key bar's, which two or more notices over a short pane area stay above (#169).
             val keyBarBox = remember { mutableStateOf<Rect?>(null) }
-            val keyBarShown = keyboard || s.keyBar.isNotEmpty() && focused != null
+            val keyBarShown = !chatShown && (keyboard || s.keyBar.isNotEmpty() && focused != null)
             // With the keyboard up on a short window the caption gives way to the panes, and the key bar stays (#232):
             // [captionGivesWay], from the pane area's height and the room the caption took with its gap. A shown
             // input method that takes no room (a hardware keyboard's) squeezes nothing: read where the panes are placed.
@@ -1330,7 +1352,7 @@ internal fun Workspace(
                             }
                             CompositionLocalProvider(LocalLinkTaps provides linkTaps, LocalCaptionSaid provides captionSaidNow,
                                 LocalPaneTapOpensKeyboard provides !s.keyboardButtonOnly, LocalPaneSearch provides paneSearch) {
-                                TabStage(conn, state, window, overview, focused, gap, radius, input, controls = !covered, haptics = s.haptics,
+                                TabStage(conn, state, window, overview, focused, gap, radius, input, controls = !covered && !chatShown, haptics = s.haptics, behind = chatShown,
                                     grid = s.overviewLayout == OverviewLayout.Grid, fontSize = s.fontSize, railOnLeft = railOnLeft,
                                     handles = paneHandles.takeIf { showsMoveHandle(state.windows) && conn.connected }, strip = strip,
                                     // A card flown away replaces the move's notice: what comes next is its close's.
@@ -1346,6 +1368,15 @@ internal fun Workspace(
                                             conn.op("focus", "block" to block)
                                         }
                                     })
+                                if (chatShown && chatPane != null && window != null) ShownChat(conn, chatPane, window, connected, hostLabel, radius, chatField,
+                                    onTerminal = { conn.chatPanes.choose(chatPane.block, false) },
+                                    onPane = { block -> if (conn.connected) { notification?.leave?.invoke(); conn.op("focus", "block" to block) } },
+                                    onReconnect = { app.reconnect(conn) },
+                                    isCurrent = { notification?.canUsePane() != false && app.active === conn && app.removed == null && conn.state.showsComposerPane(chatPane.session, chatPane.block) })
+                                // The way back to the chat, at the pane area's corner: the terminal has no header to put it in.
+                                else if (chatAgent != null && chatPane == null && focused != null && !overviewVisible && connected) GlassIconButton(
+                                    Icons.Default.Forum, "Show the chat", { conn.chatPanes.choose(focused, true) },
+                                    Modifier.align(Alignment.TopEnd).padding(top = PaneHandleStrip, end = sizes.gap).testTag("show-chat"))
                             }
                         }
                     }
@@ -1379,7 +1410,7 @@ internal fun Workspace(
                         }
                     }
                     // The panes stay to be read; the cover says that nothing typed reaches them.
-                    if (covered && window != null && drawsPanes(window)) InputPausedCover(
+                    if (covered && !chatShown && window != null && drawsPanes(window)) InputPausedCover(
                         mark, radius, activeRemote?.icon.orEmpty(), notice?.text,
                         onReconnect = { app.reconnect(conn) },
                     )
@@ -1387,7 +1418,7 @@ internal fun Workspace(
                     // At a top corner the row starts below the panes' move handles and the input-paused capsule (top centre).
                     val topClearance = maxOf(PaneHandleStrip, sizes.overlayMargin + sizes.capsule)
                     // One row per tab: another tab shown during a drag ends it, and the row goes back with nothing saved.
-                    if (window != null && hasMinimized) key(window.id) {
+                    if (window != null && hasMinimized && !chatShown) key(window.id) {
                         ShownMinimizedPanes(
                             viewLocal = { localView = it }, terminals = minimizedTerminals,
                             conn = conn,
@@ -1413,7 +1444,8 @@ internal fun Workspace(
                     captionGaveWayUnderHinge = captionGivesWayUnderHinge(hingeSqueezedNow && imeInsets.getBottom(density) > 0,
                         captionGaveWayUnderHinge, it.size.height / density.density, captionRoom.intValue / density.density)
                 })
-                CaptionPlace({ squeezed && captionGaveWay || hingeSqueezed && captionGaveWayUnderHinge }) {
+                // The chat's header says what the caption does.
+                if (!chatShown) CaptionPlace({ squeezed && captionGaveWay || hingeSqueezed && captionGaveWayUnderHinge }) {
                     ShownCaption(conn, connected, host = hostLabel,
                         modifier = Modifier.onSizeChanged { captionRoom.intValue = it.height }.then(captionSlot(gap)),
                         compact = compactStyle, notification = notification,
@@ -1565,7 +1597,7 @@ internal fun Workspace(
             // they stay clear of the soft keyboard. Two or more go side by side there, above the key bar. Last, so
             // they cover the pause layer.
             PaneNotices({ paneBox.value }, { if (keyBarShown) keyBarBox.value else null }, sizes.overlayPadding, sizes.gap,
-                lift = noticeLift(hasMinimized, corner, MinimizedCapsuleHeight, sizes.gap), modifier = Modifier.matchParentSize()) {
+                lift = if (chatShown) sizes.control + sizes.overlayPadding else noticeLift(hasMinimized, corner, MinimizedCapsuleHeight, sizes.gap), modifier = Modifier.matchParentSize()) {
                 UndoNotice(conn, moveNotice, onDone = { moveNotice = null })
                 UndoCloseNotice(closeOffers, closeNotice, heard, onDismiss = ::dismissCloseNotice, holdSecs = s.undoCloseLasts.secs)
                 // The balance notice, the toast and the error wait behind newer notices where the row has no room (#192); the Undos never do.
@@ -2081,6 +2113,33 @@ private fun ShownCaption(
         onZoom = { block ->
             zoom?.let { map -> chooseZoomed(map, block, viewLocal) { notification?.leave?.invoke(); conn.op("zoom", "block" to it) } }
         })
+}
+
+/**
+ * The chat of the focused pane over the [window]'s panes ([ChatView]), composed apart from [Workspace]: it reads the
+ * state with the titles inside a derived state, so a new title composes the chat's heading and nothing else.
+ */
+@Composable
+private fun ShownChat(
+    conn: HostConnection, chat: ChatPane, window: WindowInfo, connected: Boolean, host: String, radius: Dp, field: androidx.compose.ui.focus.FocusRequester,
+    onTerminal: () -> Unit, onPane: (String) -> Unit, onReconnect: () -> Unit, isCurrent: () -> Boolean,
+) {
+    val heading by remember(conn, chat, window.id, host) {
+        derivedStateOf {
+            val now = conn.state
+            val block = now.blocks[chat.block]
+            val title = now.windows.firstOrNull { it.id == window.id }?.let { tabTitle(now, it) }.orEmpty()
+            ChatHeading(title, host, block?.activity.orEmpty(), block?.statusSummary.orEmpty())
+        }
+    }
+    val panes = tabBlocks(window)
+    val siblings = remember(panes, chat.block) { if (panes.size < 2) emptyList() else panes.filter { it != chat.block }.map { ChatSibling(it, paneLabel(panes, it) ?: "Pane") } }
+    val links = LocalLinkTaps.current
+    key(chat) {
+        ChatView(chat, heading, connected, siblings, field, isCurrent, onTerminal, onPane, onReconnect,
+            onLink = { target, shown -> linkTap(chatLink(target, shown))?.let { tap -> links.tap(conn, chat.block, tap) { conn.error = "Velo cannot open this link." } } },
+            modifier = Modifier.fillMaxSize().clip(rounded(radius)))
+    }
 }
 
 /**

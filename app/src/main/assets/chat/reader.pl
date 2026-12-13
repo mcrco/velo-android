@@ -19,6 +19,7 @@
 #   {"t":"text","u","x"}            the agent's reply, in Markdown
 #   {"t":"tool","u","n","i"}        a tool call: its name and its input's short fields
 #   {"t":"result","u","x","e"}      the result of the call u; e: it failed
+#   {"t":"back","u"}                the person took the message u back: it and all after it goes
 #   {"t":"note","u","x"}            a line about the conversation itself
 #   {"t":"ready"}                   everything so far has been sent
 #   {"t":"none","why"}              no conversation: "wait" (not started yet) or "unknown" (cannot tell)
@@ -159,6 +160,7 @@ sub find_ { return $agent eq 'claude' ? find_claude() : $agent eq 'agy' ? find_a
 
 # ---------------------------------------------------------------- what a line says
 
+my %after;        # claude: the person's message written after each record
 my @waiting;      # agy: calls whose result has not come, in order
 my $serial = 0;   # ids for records that have none
 
@@ -191,7 +193,7 @@ sub claude_line {
     return if $o->{isCompactSummary};
     my $c = ($o->{message} || {})->{content};
     if (!ref $c) {
-        return $type eq 'user' ? claude_user($u, $c, 0) : say_({ t => 'text', u => $u, x => cut($c, $MAX_TEXT) });
+        return $type eq 'user' ? claude_user($u, $c, 0, $o->{parentUuid}) : say_({ t => 'text', u => $u, x => cut($c, $MAX_TEXT) });
     }
     my ($n, $pictures, @said) = (0, 0);
     for my $p (@$c) {
@@ -208,14 +210,14 @@ sub claude_line {
             say_({ t => 'result', u => $p->{tool_use_id}, x => cut(joined($p->{content}), $MAX_RESULT), e => $p->{is_error} ? 1 : 0 });
         }
     }
-    claude_user($u, join("\n", @said), $pictures) if @said || $pictures;
+    claude_user($u, join("\n", @said), $pictures, $o->{parentUuid}) if @said || $pictures;
 }
 
 # What Claude Code files as the person's message but the person did not write.
 my $claude_aside = qr/\A\s*<(?:local-command-(?:stdout|stderr|caveat)|bash-(?:input|stdout|stderr)|system-reminder|task-notification)>/;
 
 sub claude_user {
-    my ($u, $x, $pictures) = @_;
+    my ($u, $x, $pictures, $parent) = @_;
     $x = '' unless defined $x;
     return if $x =~ $claude_aside;
     if ($x =~ m{<command-name>(.*?)</command-name>}s) {
@@ -226,7 +228,14 @@ sub claude_user {
     return say_({ t => 'note', u => $u, x => 'Interrupted' }) if $x =~ /\A\s*\[Request interrupted/;
     $x =~ s{<system-reminder>.*?</system-reminder>}{}gs;
     return unless $x =~ /\S/ || $pictures;
+    # What stands in the text for a picture is said by their number.
+    $x =~ s/\[Image #\d+\] ?//g if $pictures;
     $x =~ s/\A\s+//;
+    if (defined $parent) {
+        # A second message after the same record: the first was taken back (Esc before a reply, /rewind).
+        say_({ t => 'back', u => $after{$parent} }) if defined $after{$parent};
+        $after{$parent} = $u;
+    }
     say_({ t => 'user', u => $u, x => cut($x, $MAX_TEXT), img => $pictures });
 }
 
@@ -337,6 +346,7 @@ sub start_ {
     close $h if $h;
     ($shown, $path, $h, $at, $rest) = ($session, $file, undef, 0, '');
     @waiting = ();
+    %after = ();
     open($h, '<:raw', $file) or do { $h = undef; $path = undef; return };
     $inode = (stat $h)[1];
     my $size = -s $h;
