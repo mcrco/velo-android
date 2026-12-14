@@ -65,7 +65,11 @@ class SurfaceColors(
      * divider everywhere.
      */
     val groupEdge: Color = divider,
-)
+) {
+    /** These colours with [accent] in place of their own; what is drawn on it stays dark. */
+    fun withAccent(accent: Color) = SurfaceColors(surface, text, secondary, disabled, glass, glassEdge, onGlass, glassSelected, selected,
+        divider, accent, onAccent, ok, warning, danger, dangerText, onDanger, selectedEdge, groupEdge)
+}
 
 /**
  * Colours for terminal search matches (#911): every visible match draws with [highlight] and
@@ -115,6 +119,11 @@ class VeloColors(
     /** Terminal search match highlights and active match (#911). */
     val search: SearchColors,
 ) {
+    /** This appearance with [accent] as the one accent of every surface, and of the focused pane's edge at its strength. */
+    fun withAccent(accent: Color) = VeloColors(dark, backdrop.withAccent(accent), sidebar.withAccent(accent), chrome.withAccent(accent),
+        overlay.withAccent(accent), sheet.withAccent(accent), raised, textOnRaised, overlayAnchor, overlayLight, overlayTint, scrim,
+        paneFocus.let { accent.copy(alpha = it.alpha) }, search)
+
     /**
      * The material of an overlay as a colour matrix: twelve numbers, for red, green and blue each
      * the weights of the red, green and blue behind the overlay (0 to 1) and a constant. It is

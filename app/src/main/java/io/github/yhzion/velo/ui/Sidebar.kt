@@ -1208,7 +1208,7 @@ private fun TabRowView(
                     Modifier.size(VeloTheme.sizes.statusIcon).testTag("tab-muted-$id"), tint = VeloTheme.surface.secondary)
                 // The second line says what the program does now: the marks are drawn only (#150).
                 when (rowMark(mark, tile)) {
-                    RowMark.Working -> WorkingDots(5.bd, 4.bd, Modifier.testTag("tab-working-$id").padding(end = 8.bd), description = null)
+                    RowMark.Working -> WorkingSpinner(14.bd, Modifier.testTag("tab-working-$id").padding(end = 8.bd), description = null)
                     RowMark.Waiting -> Box(Modifier.padding(end = 10.bd).testTag("tab-attention-$id").size(9.bd)
                         .background(VeloTheme.surface.warning, CircleShape))
                     RowMark.Offline -> OfflineMark(description = null)

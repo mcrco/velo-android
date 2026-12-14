@@ -387,16 +387,24 @@ fun tabTitle(state: UiState, w: WindowInfo): String = w.row(state, state.session
 /** The name [tab] of [session], any session of [state], has in its sidebar row (a home-screen shortcut's notice, #545). */
 internal fun tabName(state: UiState, session: String, tab: TabInfo): String = tab.row(state, session, tab.active).name
 
-/** The illuminated dot advances at a fixed interval while the mark is animated. */
-internal const val DotIntervalMs = 220
+/** The spinner's light goes on one dot in this time, and round the eight dots of its edge in [SpinnerSteps] of them. */
+internal const val SpinnerStepMs = 100
+internal const val SpinnerSteps = 8
 
-/** Crossfade neighbouring dots, including the transition from the last dot to the first. */
-internal fun workingDotAlpha(phase: Float, index: Int): Float {
-    val distance = kotlin.math.abs(phase - index)
-    val weight = (1f - minOf(distance, 3f - distance)).coerceIn(0f, 1f)
-    val eased = weight * weight * (3f - 2f * weight)
-    return .45f + .55f * eased
+/** Where on the edge each dot of the spinner's three rows of three is, clockwise from the top left; -1 is the middle. */
+private val SpinnerEdge = intArrayOf(0, 1, 2, 7, -1, 3, 6, 5, 4)
+
+/** The strength of the spinner's dot [index], row by row: whole where the light is, then less for each dot behind it, and faint ahead. */
+internal fun spinnerDotAlpha(phase: Float, index: Int): Float {
+    val at = SpinnerEdge[index]
+    if (at < 0) return SpinnerRest
+    val behind = (phase - at + SpinnerSteps) % SpinnerSteps
+    // The last step before the light comes, it comes up; after it, a tail of five.
+    val light = if (behind > SpinnerSteps - 1) behind - (SpinnerSteps - 1) else (1f - behind / 5f).coerceAtLeast(0f)
+    return SpinnerRest + (1f - SpinnerRest) * light
 }
+
+private const val SpinnerRest = .2f
 
 internal fun TabRow.reportAge(nowMs: Long): String? = since?.takeUnless { activity == "idle" }?.let { reportAge(it, nowMs) }
 

@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * "waiting" elsewhere in the app. Each keeps [MinHighlightContrast] on black at the pane strength.
  */
 enum class HighlightPreset(val label: String, val rgb: Int, val saved: String) {
-    /** The palette's own colour (chrome's accent), the edge the app has always drawn. */
+    /** The palette's own colour (chrome's accent); the phone's where it has one ([VeloTheme.colors]), so [rgb] is the one without. */
     Accent("Accent", 0x7FA6F5, "accent"),
     Blue("Blue", 0x0A84FF, "blue"),
     Green("Green", 0x30D158, "green"),
@@ -46,8 +46,8 @@ data class PaneHighlight(val preset: HighlightPreset?, val custom: Int?) {
     /** The value of the `paneHighlight` preference. */
     val saved: String get() = preset?.saved ?: CUSTOM
 
-    /** Custom, starting from the kept custom colour, else from the colour shown now. */
-    fun toCustom(): PaneHighlight = PaneHighlight(null, custom ?: rgb)
+    /** Custom, starting from the kept custom colour, else from the colour [shown] now. */
+    fun toCustom(shown: Int = rgb): PaneHighlight = PaneHighlight(null, custom ?: shown)
 
     companion object {
         private const val CUSTOM = "custom"

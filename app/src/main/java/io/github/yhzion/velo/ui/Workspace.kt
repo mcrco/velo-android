@@ -1042,11 +1042,13 @@ internal fun Workspace(
             transferring != null -> transferring = null
             confirm != null -> confirm = null
             resetting != null -> resetting = null
-            // A sidebar that covers the panes goes before what is open behind it.
-            panesHidden -> sidebar = false
+            // On a phone the sidebar is the screen the panes are opened from: back goes from them to it, and from it out of
+            // Velo. Closing it here instead would have back go to and fro between the two.
+            panesHidden -> activity?.moveTaskToBack(true)
             overview.isOpen -> overview.close()
             sidebar -> sidebar = false
             keyboard -> input.hideTerminalKeyboard()
+            covers -> sidebar = true
             else -> activity?.moveTaskToBack(true)
         }
     }

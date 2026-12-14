@@ -52,7 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import io.github.yhzion.velo.ui.theme.VeloPalettes
+import io.github.yhzion.velo.ui.theme.VeloTheme
 import kotlin.math.roundToInt
 
 // The splash of a cold start (redesign canvas, page "1 스플래시": boards Main and SplashFrames, note nSp).
@@ -175,13 +175,13 @@ fun splashPaneColor(target: Color, focus: Float): Color {
 }
 
 /** The strokes before the focus step, and the prompt (board Main: #8C8F94, the sidebar's secondary). */
-internal val SplashGrey: Color get() = VeloPalettes.dark.sidebar.secondary
+internal val SplashGrey: Color get() = VeloTheme.colors.sidebar.secondary
 
 /** The left pane and the cursor (#7FA6F5, the focused pane's highlight). */
-internal val SplashActive: Color get() = VeloPalettes.dark.chrome.accent
+internal val SplashActive: Color get() = VeloTheme.colors.chrome.accent
 
 /** The right pane (#3A3D44, the sidebar's selected glass). */
-internal val SplashOther: Color get() = VeloPalettes.dark.sidebar.glassSelected
+internal val SplashOther: Color get() = VeloTheme.colors.sidebar.glassSelected
 
 /** The mark's drawing, in the units of its 136 × 96 view box (board Main). */
 private const val MarkUnitsW = 136f
@@ -211,7 +211,7 @@ private fun parse(d: String): Path = PathParser().parsePathString(d).toPath()
  */
 @Composable
 fun SplashScreen(frame: SplashFrame, modifier: Modifier = Modifier) {
-    val colors = VeloPalettes.dark.sidebar
+    val colors = VeloTheme.colors.sidebar
     BoxWithConstraints(modifier.fillMaxSize().background(colors.surface).testTag("screen-splash")) {
         val size = splashSize(maxWidth.value)
         Column(Modifier.fillMaxSize().padding(bottom = size.bottom.dp), verticalArrangement = Arrangement.Center,

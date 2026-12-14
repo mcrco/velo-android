@@ -33,9 +33,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,6 +50,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -318,16 +322,30 @@ private fun Note(text: String) {
     Text(text, Modifier.fillMaxWidth(), color = VeloTheme.surface.secondary, style = VeloTheme.type.caption, textAlign = TextAlign.Center)
 }
 
-/** The dots and, when the program says it, what it is doing. */
+/** The spinner, and what the program says it is doing, else that it works. */
 @Composable
-private fun Working(summary: String) {
-    val c = VeloTheme.surface
-    Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "Working" }, verticalAlignment = Alignment.CenterVertically) {
-        val phase by rememberInfiniteTransition(label = "working").animateFloat(0f, 3f, infiniteRepeatable(tween(DotIntervalMs * 6, easing = LinearEasing)), label = "dots")
-        for (i in 0..2) Box(Modifier.padding(end = 5.dp).size(VeloTheme.sizes.mark).graphicsLayer { alpha = 0.3f + 0.7f * workingDotAlpha(phase, i) }.clip(Capsule).background(c.accent))
-        if (summary.isNotEmpty()) Text(summary, Modifier.padding(start = VeloTheme.space.s8), color = c.secondary, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+internal fun Working(summary: String) {
+    val said = summary.ifEmpty { "Working" }
+    Row(Modifier.testTag("chat-working").clearAndSetSemantics { contentDescription = said }, verticalAlignment = Alignment.CenterVertically) {
+        WorkingSpinner(VeloTheme.sizes.mark * 2, description = null)
+        Text(said, Modifier.padding(start = VeloTheme.space.s12).shimmers(VeloTheme.surface.text), color = VeloTheme.surface.secondary,
+            style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** A band of [light] goes over the words from their start to their end, again and again. Only the drawing changes with it. */
+@Composable
+private fun Modifier.shimmers(light: Color): Modifier {
+    val at = rememberInfiniteTransition(label = "shimmer").animateFloat(-0.5f, 1.5f, infiniteRepeatable(tween(ShimmerMs, easing = LinearEasing)), label = "band")
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val band = 0.5f * size.width
+        val middle = at.value * size.width
+        drawRect(Brush.horizontalGradient(listOf(light.copy(alpha = 0f), light, light.copy(alpha = 0f)), middle - band, middle + band), blendMode = BlendMode.SrcAtop)
+    }
+}
+
+private const val ShimmerMs = 1800
 
 private fun ToolKind.icon(): ImageVector = when (this) {
     ToolKind.Run -> Icons.Default.Terminal

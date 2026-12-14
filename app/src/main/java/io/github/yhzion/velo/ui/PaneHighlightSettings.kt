@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +76,10 @@ import io.github.yhzion.velo.ui.theme.shownSetting
 
 /** A 0xRRGGBB colour, opaque. */
 fun opaque(rgb: Int): Color = Color(0xFF000000.toInt() or (rgb and 0xFFFFFF))
+
+/** The colour [highlight] draws the edge in: for Accent the app's accent, which the phone's colours may have set. */
+private fun shownRgb(highlight: PaneHighlight): Int =
+    if (highlight.preset == HighlightPreset.Accent) VeloTheme.colors.chrome.accent.toArgb() and 0xFFFFFF else highlight.rgb
 
 /** The hue track of the custom picker: red through the hues back to red. */
 private val HueTrack = listOf(0f, 60f, 120f, 180f, 240f, 300f, 359f).map { opaque(Hsv(it, 1f, 1f).rgb()) }
@@ -106,7 +111,7 @@ internal fun PaneHighlightSettings(settings: Settings) {
     val highlight = settings.paneHighlight
     val space = VeloTheme.space
     // Here, not in the picker: choosing a preset and Custom again keeps the hue a grey or black left.
-    val picker = rememberSaveable(saver = HsvSaver) { mutableStateOf(hsvOf(highlight.custom ?: highlight.rgb)) }
+    val picker = rememberSaveable(saver = HsvSaver) { mutableStateOf(hsvOf(highlight.custom ?: shownRgb(highlight))) }
     GroupHeader("Active pane", Modifier.testTag("appearance-active-pane-header"), first = true)
     GroupCard(Modifier.testTag("appearance-active-pane-group")) {
         Row(
@@ -121,7 +126,7 @@ internal fun PaneHighlightSettings(settings: Settings) {
         }
         // The picture and the swatches keep 16 from both sides of the group, its rows 12 at the end.
         Column(Modifier.padding(end = space.s4, bottom = space.s16)) {
-            HighlightPreview(opaque(highlight.rgb))
+            HighlightPreview(opaque(shownRgb(highlight)))
             Swatches(highlight, settings::savePaneHighlight)
         }
         val custom = highlight.custom
@@ -178,9 +183,9 @@ private class SwatchChoice(val label: String, val selected: Boolean, val fill: C
 @Composable
 private fun Swatches(highlight: PaneHighlight, onPick: (PaneHighlight) -> Unit) {
     val choices = HighlightPreset.entries.map { preset ->
-        SwatchChoice(preset.label, highlight.preset == preset, opaque(preset.rgb), null) { onPick(PaneHighlight(preset, highlight.custom)) }
+        SwatchChoice(preset.label, highlight.preset == preset, opaque(shownRgb(PaneHighlight(preset, null))), null) { onPick(PaneHighlight(preset, highlight.custom)) }
     } + SwatchChoice("Custom", highlight.isCustom, highlight.custom?.let(::opaque), CustomRing) {
-        if (!highlight.isCustom) onPick(highlight.toCustom())
+        if (!highlight.isCustom) onPick(highlight.toCustom(shownRgb(highlight)))
     }
     Column(
         Modifier.fillMaxWidth().padding(top = VeloTheme.space.s16).testTag("appearance-highlight-swatches")

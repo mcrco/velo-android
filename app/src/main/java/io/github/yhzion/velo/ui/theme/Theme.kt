@@ -1,5 +1,7 @@
 package io.github.yhzion.velo.ui.theme
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -12,7 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -30,8 +35,15 @@ private val LocalPaneHighlight = compositionLocalOf<Color?> { null }
 
 /** The tokens, as the screens read them. */
 object VeloTheme {
-    /** The app palette is dark regardless of the device's appearance. */
-    val colors: VeloColors get() = VeloPalettes.dark
+    /** The app palette is dark regardless of the device's appearance; its accent is the phone's where it has one ([followAccent]). */
+    var colors: VeloColors by mutableStateOf(VeloPalettes.dark)
+        private set
+
+    /** [accent] on every surface, or the palette's own for null ([systemAccent]). Main thread. */
+    fun followAccent(accent: Color?) {
+        if (accent == (colors.chrome.accent.takeIf { colors !== VeloPalettes.dark })) return
+        colors = if (accent == null) VeloPalettes.dark else VeloPalettes.dark.withAccent(accent)
+    }
 
     /** The colours of the surface this part of the screen sits on ([VeloSurface]); chrome unless set. */
     val surface: SurfaceColors @Composable @ReadOnlyComposable get() = LocalSurface.current
@@ -97,6 +109,16 @@ fun VeloSurface(colors: SurfaceColors, content: @Composable () -> Unit) {
             content = content,
         )
     }
+}
+
+/**
+ * The accent Android makes from the wallpaper or the colour picked in its settings (Material You), in the tone it
+ * gives a dark theme: light, so that it reads on every surface here. Null before Android 12, which has none.
+ */
+fun systemAccent(context: Context): Color? = when {
+    Build.VERSION.SDK_INT >= 34 -> Color(context.getColor(android.R.color.system_primary_dark))
+    Build.VERSION.SDK_INT >= 31 -> Color(context.getColor(android.R.color.system_accent1_200))
+    else -> null
 }
 
 /** A rounded rectangle of a radius token. */

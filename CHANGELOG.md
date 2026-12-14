@@ -4,6 +4,14 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.41.0 - 2026-12-14
+
+### Changed
+
+- Phone: the back gesture in a chat or terminal opens the list of sessions and tabs; from the list it leaves Velo.
+- Velo's accent color is the phone's own (Material You) on Android 12 and later, in place of its blue.
+- A working agent shows a small spinning dot grid, and its chat line shimmers, in place of the three blinking dots.
+
 ## 2.40.0 - 2026-12-13
 
 ### Added

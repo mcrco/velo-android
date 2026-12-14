@@ -144,7 +144,7 @@ internal fun ActivityRow(
                             style = type.body.naturalLines(), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         // A tile with a progress pie already shows the work (#250): no dots then.
                         if (rowMark(activity.indicator, tile) == RowMark.Working) {
-                            WorkingDots(5.bd, 4.bd, Modifier.padding(start = 8.bd).testTag("tab-working-$id"), description = null)
+                            WorkingSpinner(14.bd, Modifier.padding(start = 8.bd).testTag("tab-working-$id"), description = null)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {

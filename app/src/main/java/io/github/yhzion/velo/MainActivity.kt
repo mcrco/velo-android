@@ -67,6 +67,7 @@ import io.github.yhzion.velo.ui.theme.LocalKeyLiftBoost
 import io.github.yhzion.velo.ui.theme.NativeKeyLiftBoost
 import io.github.yhzion.velo.ui.theme.ProvideHaptics
 import io.github.yhzion.velo.ui.theme.VeloTheme
+import io.github.yhzion.velo.ui.theme.systemAccent
 import io.github.yhzion.velo.updates.AutoInstall
 import io.github.yhzion.velo.updates.AutoUpdateCheck
 import io.github.yhzion.velo.updates.UpdateInstallation
@@ -105,6 +106,8 @@ class MainActivity : ComponentActivity() {
         // A system font size change makes the activity again while the cores keep running, and the
         // controller read its first scale from the application: this activity's scale is the one.
         app.displayChanged(resources)
+        // A new wallpaper or system colour makes the activity again, so it is read here alone.
+        VeloTheme.followAccent(systemAccent(this))
         val chrome = VeloTheme.colors.chrome.surface.toArgb()
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)

@@ -137,15 +137,14 @@ class TabMarksTest {
     }
 
     @Test
-    fun workingDotsAdvanceAndOnlyAnimateDuringConnectedActivity() {
-        for (index in 0..2) {
-            assertEquals(1f, workingDotAlpha(index.toFloat(), index), .0001f)
-            assertEquals(.45f, workingDotAlpha(index.toFloat(), (index + 1) % 3), .0001f)
-            assertEquals(workingDotAlpha(0f, index), workingDotAlpha(3f, index), .0001f)
-            val halfway = workingDotAlpha(index + .5f, index)
-            assertTrue(halfway in 0.7f..0.75f)
-            assertEquals(halfway, workingDotAlpha(index + .5f, (index + 1) % 3), .0001f)
+    fun theSpinnersLightGoesRoundItsEdgeAndOnlyDuringConnectedActivity() {
+        for ((step, index) in listOf(0, 1, 2, 5, 8, 7, 6, 3).withIndex()) {
+            assertEquals(1f, spinnerDotAlpha(step.toFloat(), index), .0001f)
+            assertTrue("the light leaves it", spinnerDotAlpha(step + 1f, index) in 0.8f..0.9f)
+            assertEquals("and is far", .2f, spinnerDotAlpha((step + 6f) % SpinnerSteps, index), .0001f)
+            assertEquals(.2f, spinnerDotAlpha(step.toFloat(), 4), .0001f)
         }
+        assertEquals("round without a jump", spinnerDotAlpha(0f, 0), spinnerDotAlpha(7.9999f, 0), .001f)
         val tab = TabInfo("w", icon = "codex", title = "⠋ Topic")
         assertTrue(row(tab).indicatorWhile(true)!!.animates)
         val working = row(TabInfo("w", icon = "claude", activity = "working"))
@@ -167,13 +166,12 @@ class TabMarksTest {
     }
 
     @Test
-    fun theDotsPhaseIsReadFromTheClockOnceACycleOfThreeSteps() {
-        assertEquals(0f, dotPhase(0L), .0001f)
-        assertEquals(1f, dotPhase(DotIntervalMs.toLong()), .0001f)
-        assertEquals(2f, dotPhase(2L * DotIntervalMs), .0001f)
-        // A cycle later the wave is where it was.
-        assertEquals(0f, dotPhase(3L * DotIntervalMs), .0001f)
-        assertEquals(dotPhase(DotStepMs.toLong()), dotPhase(3L * DotIntervalMs + DotStepMs), .0001f)
+    fun theSpinnersPhaseIsReadFromTheClockOnceARound() {
+        assertEquals(0f, spinnerPhase(0L), .0001f)
+        assertEquals(1f, spinnerPhase(SpinnerStepMs.toLong()), .0001f)
+        val round = SpinnerSteps.toLong() * SpinnerStepMs
+        assertEquals(0f, spinnerPhase(round), .0001f)
+        assertEquals(spinnerPhase(DotStepMs.toLong()), spinnerPhase(round + DotStepMs), .0001f)
     }
 
     @Test

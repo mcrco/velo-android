@@ -126,21 +126,15 @@ class PaneCaptionTest {
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theSurfacePaintsTheBackdropBetweenDotsAndMovesTheLight() {
-        val image = Bitmap.createBitmap(32, 8, Bitmap.Config.ARGB_8888)
+        val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (lit in 0..2) {
-            drawCaptionDots(canvas, paint, Color.WHITE, Color.BLUE, lit.toFloat())
-            for (i in 0..2) {
-                val pixel = image.getPixel(4 + 12 * i, 4)
-                val light = if (i == lit) 255 else 115 // White at 45% over opaque blue.
-                assertEquals(light.toDouble(), Color.red(pixel).toDouble(), 1.0)
-                assertEquals(light.toDouble(), Color.green(pixel).toDouble(), 1.0)
-                assertEquals(255, Color.blue(pixel))
-                assertEquals(255, Color.alpha(pixel))
-            }
-            assertEquals(Color.BLUE, image.getPixel(10, 4))
-            assertEquals(Color.BLUE, image.getPixel(22, 4))
+        // The dots are 8 px across with 4 between. The light on the first dot, then on the third, then on the last.
+        for ((phase, lit) in listOf(0f to (4 to 4), 2f to (28 to 4), 4f to (28 to 28))) {
+            drawCaptionSpinner(canvas, paint, Color.WHITE, Color.BLUE, phase)
+            assertEquals(Color.WHITE, image.getPixel(lit.first, lit.second))
+            assertEquals("the middle stays faint", 51.0, Color.red(image.getPixel(16, 16)).toDouble(), 1.0) // White at 20% over opaque blue.
+            for (gap in listOf(10, 22)) assertEquals(Color.BLUE, image.getPixel(gap, 4))
         }
     }
 
