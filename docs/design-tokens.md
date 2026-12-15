@@ -1,7 +1,9 @@
 # Design tokens
 
-**Current app policy:** Velo uses the workspace's dark appearance throughout. The Light columns
-below record reference and comparison values, not a selectable Android theme. For the current
+**Current app policy:** Appearance → Theme picks Dark, Light, or System (the default), which follows
+the phone's dark theme. The Light columns below are Rex's light appearance as measured; the app
+draws them (`VeloPalettes.light`) except for the sidebar and the backdrop, which are light there
+too (see "Ruling kept" below). The terminals keep their own theme in both. For the current
 settings layout, its controls and the reasons for their spacing, see [Settings design](settings-design.md).
 
 Velo's colours, corner radii, sizes and type were read from images of Rex for iOS, and the
@@ -93,8 +95,12 @@ overlays of Light are light. The fifth group, `sheet`, is the redesign's setting
 fill with the sidebar's controls. The workspace's chrome (the rail, the key bar) keeps its own
 glass and its `#7FA6F5` accent, as the Rail and KeyBar boards draw them.
 
-Ruling kept: in every image, the light ones included, the sidebar, its "Search" field and the
-overview backdrop are black or near-black (L06, L09, D12, MB2). In Light they stay so.
+Ruling changed for the Android app: in every image, the light ones included, the sidebar, its
+"Search" field and the overview backdrop are black or near-black (L06, L09, D12, MB2), and the
+Light columns below record that. On a phone the sidebar is a whole screen, the chat list, that
+takes turns with a chat, and Settings and the overview stand on the backdrop, so a black one
+flashed at every turn: in the app's Light both are light (`LightTokens` in `Tokens.kt` has the
+values and what each is derived from).
 
 What the unit test `TokensContrastTest` holds, in both appearances and for every group, and for
 the raised card on the sheet and on the sidebar: text, secondary text and destructive text
@@ -126,7 +132,7 @@ overlays (AK `#A8AAB1`, M03 `#727271`; each moved until it reaches 4.5 over the 
 
 **Backdrop: around the panes and behind the tab overview. One set for both appearances** (`VeloTheme.colors.backdrop`)
 
-The app requests light system-bar icons over its dark surfaces, regardless of device appearance.
+The app requests light system-bar icons in Dark and dark ones in Light, overlay windows included.
 
 | token | for | value | source |
 |---|---|---|---|

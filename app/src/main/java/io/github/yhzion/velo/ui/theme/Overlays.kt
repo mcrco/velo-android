@@ -144,11 +144,21 @@ internal fun OverlayHost(
     Dialog(onDismissRequest, DialogProperties(dismissOnBackPress = closesOnBack, dismissOnClickOutside = closesOnTapOutside,
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
+        val dark = VeloTheme.colors.dark
         SideEffect {
             val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             // The scrim is the token's, drawn here; the platform's own dimming would add to it.
             window.setDimAmount(0f)
+            // The status bar shows what is under it, with icons for the theme's surfaces: a window that does not draw
+            // the bars' backgrounds itself gets black ones from Android, which only a dark theme hides.
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            @Suppress("DEPRECATION") window.statusBarColor = android.graphics.Color.TRANSPARENT
+            @Suppress("DEPRECATION") window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            WindowCompat.getInsetsController(window, view).run {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
             // A pane menu takes key focus but never edits text. Keep the IME attached to the terminal below.
             if (keepImeTarget) window.addFlags(FLAG_ALT_FOCUSABLE_IM)
             // The bars the window under it hides, each on its own: a phone keeps its status bar and hides the other, and

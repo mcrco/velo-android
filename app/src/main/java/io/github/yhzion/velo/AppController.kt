@@ -59,6 +59,7 @@ import io.github.yhzion.velo.ui.RailSwitchAction
 import io.github.yhzion.velo.ui.PlaceMemory
 import io.github.yhzion.velo.ui.Folds
 import io.github.yhzion.velo.ui.SidebarFolds
+import io.github.yhzion.velo.ui.theme.AppTheme
 import io.github.yhzion.velo.ui.theme.UiSize
 import kotlinx.serialization.json.Json
 import io.github.yhzion.velo.ui.TapKey
@@ -125,6 +126,9 @@ class Settings internal constructor(
         private set
     /** How large the app's own controls and text are; the terminal's text has [fontSize]. */
     var uiSize by mutableStateOf(UiSize.parse(prefs.getString("uiSize", null)))
+        private set
+    /** Whether the app is light or dark, or follows the phone (Appearance → Theme); the terminals keep their own theme. */
+    var appTheme by mutableStateOf(AppTheme.parse(prefs.getString("appTheme", null)))
         private set
     /** How the tab overview lays its cards out (Appearance → Interface → Overview); phone only, not sent with `app.setting`. */
     var overviewLayout by mutableStateOf(OverviewLayout.parse(prefs.getString("overviewLayout", null)))
@@ -359,6 +363,7 @@ class Settings internal constructor(
     fun saveCursorRounded(on: Boolean) { cursorRounded = on; prefs.edit().putBoolean("cursorRounded", on).apply() }
     fun saveCursorSmooth(on: Boolean) { cursorSmooth = on; prefs.edit().putBoolean("cursorSmooth", on).apply() }
     fun saveUiSize(v: UiSize) { uiSize = v; prefs.edit().putString("uiSize", v.saved).apply() }
+    fun saveAppTheme(v: AppTheme) { appTheme = v; prefs.edit().putString("appTheme", v.saved).apply() }
     fun saveOverviewLayout(v: OverviewLayout) { overviewLayout = v; prefs.edit().putString("overviewLayout", v.saved).apply() }
     fun saveLastTabClose(v: LastTabClose) { lastTabClose = v; prefs.edit().putString("lastTabClose", v.saved).apply() }
     fun saveUndoCloseLasts(v: UndoCloseLasts) { undoCloseLasts = v; prefs.edit().putString("undoCloseLasts", v.saved).apply() }

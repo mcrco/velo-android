@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 
@@ -35,15 +37,22 @@ private val LocalPaneHighlight = compositionLocalOf<Color?> { null }
 
 /** The tokens, as the screens read them. */
 object VeloTheme {
-    /** The app palette is dark regardless of the device's appearance; its accent is the phone's where it has one ([followAccent]). */
+    /**
+     * The palette of the appearance chosen (Appearance → Theme, [AppTheme]), with the phone's accent where it has one
+     * ([follow]). Dark until [follow] is called.
+     */
     var colors: VeloColors by mutableStateOf(VeloPalettes.dark)
         private set
 
-    /** [accent] on every surface, or the palette's own for null ([systemAccent]). Main thread. */
-    fun followAccent(accent: Color?) {
-        if (accent == (colors.chrome.accent.takeIf { colors !== VeloPalettes.dark })) return
-        colors = if (accent == null) VeloPalettes.dark else VeloPalettes.dark.withAccent(accent)
+    /** The [dark] or the light palette, with [accent] on every surface, or the palette's own for null ([systemAccent]). Main thread. */
+    fun follow(dark: Boolean, accent: Color?) {
+        val palette = if (dark) VeloPalettes.dark else VeloPalettes.light
+        if (colors.dark == dark && accent == (colors.chrome.accent.takeIf { colors !== palette })) return
+        colors = if (accent == null) palette else palette.withAccent(accent)
     }
+
+    /** [follow] in the appearance shown now: for a test, or a caller that changes only the accent. */
+    fun followAccent(accent: Color?) = follow(colors.dark, accent)
 
     /** The colours of the surface this part of the screen sits on ([VeloSurface]); chrome unless set. */
     val surface: SurfaceColors @Composable @ReadOnlyComposable get() = LocalSurface.current
@@ -67,7 +76,7 @@ object VeloTheme {
 }
 
 /**
- * Provides the dark tokens at the chosen [size]. Content starts on chrome.
+ * Provides the tokens of the chosen appearance ([VeloTheme.colors]) at the chosen [size]. Content starts on chrome.
  * Material components inside pick them up through a colour scheme, a typography and
  * shapes made from the tokens. [paneHighlight], when set, replaces the palette's colour of
  * the focused pane's edge ([VeloTheme.paneFocus], [VeloTheme.selectedCardEdge]).
@@ -113,13 +122,41 @@ fun VeloSurface(colors: SurfaceColors, content: @Composable () -> Unit) {
 
 /**
  * The accent Android makes from the wallpaper or the colour picked in its settings (Material You), in the tone it
- * gives a dark theme: light, so that it reads on every surface here. Null before Android 12, which has none.
+ * gives a [dark] theme (light, so that it reads on the dark surfaces) or a light one (dark, for the light surfaces).
+ * Null before Android 12, which has none.
  */
-fun systemAccent(context: Context): Color? = when {
-    Build.VERSION.SDK_INT >= 34 -> Color(context.getColor(android.R.color.system_primary_dark))
-    Build.VERSION.SDK_INT >= 31 -> Color(context.getColor(android.R.color.system_accent1_200))
+fun systemAccent(context: Context, dark: Boolean = true): Color? = when {
+    Build.VERSION.SDK_INT >= 34 -> Color(context.getColor(if (dark) android.R.color.system_primary_dark else android.R.color.system_primary_light))
+    Build.VERSION.SDK_INT >= 31 -> Color(context.getColor(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600))
     else -> null
 }
+
+/**
+ * Appearance → Theme: the app's palette follows the phone's dark theme ([System]), or is [Light] or [Dark] whatever
+ * the phone's is.
+ */
+enum class AppTheme(
+    /** The value kept in the settings. */
+    val saved: String,
+) {
+    System("system"), Light("light"), Dark("dark");
+
+    /** Whether this choice is dark where the phone's own theme is [systemDark]. */
+    fun dark(systemDark: Boolean): Boolean = when (this) {
+        System -> systemDark
+        Light -> false
+        Dark -> true
+    }
+
+    companion object {
+        /** The choice a saved value stands for; a missing or unknown one is [System]. */
+        fun parse(saved: String?): AppTheme = entries.firstOrNull { it.saved == saved } ?: System
+    }
+}
+
+/** Whether [config] is in night mode: the phone's dark theme, or the app's own night mode where Android was told one. */
+fun systemDark(config: android.content.res.Configuration): Boolean =
+    config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
 /** A rounded rectangle of a radius token. */
 fun rounded(radius: Dp): Shape = RoundedCornerShape(radius)
@@ -134,7 +171,7 @@ val Capsule: Shape = RoundedCornerShape(percent = 50)
  * while the backdrop's glass is a mid grey that only carries a glyph.
  */
 fun materialColors(s: SurfaceColors, scrim: Color): ColorScheme {
-    return darkColorScheme().copy(
+    return (if (s.surface.luminance() > 0.5f) lightColorScheme() else darkColorScheme()).copy(
         primary = s.accent, onPrimary = s.onAccent,
         primaryContainer = s.glassSelected, onPrimaryContainer = s.onGlass,
         inversePrimary = s.accent,

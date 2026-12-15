@@ -67,7 +67,9 @@ import io.github.yhzion.velo.ui.theme.LocalKeyLiftBoost
 import io.github.yhzion.velo.ui.theme.NativeKeyLiftBoost
 import io.github.yhzion.velo.ui.theme.ProvideHaptics
 import io.github.yhzion.velo.ui.theme.VeloTheme
+import io.github.yhzion.velo.ui.theme.AppTheme
 import io.github.yhzion.velo.ui.theme.systemAccent
+import io.github.yhzion.velo.ui.theme.systemDark
 import io.github.yhzion.velo.updates.AutoInstall
 import io.github.yhzion.velo.updates.AutoUpdateCheck
 import io.github.yhzion.velo.updates.UpdateInstallation
@@ -79,6 +81,8 @@ class MainActivity : ComponentActivity() {
     /** The process's one controller: every instance of this activity uses it (see [VeloApplication]). */
     private lateinit var app: AppController
     private lateinit var input: TerminalInputView
+    /** The view that holds the screens, whose colour shows behind them. */
+    private var root: FrameLayout? = null
     private var fold by mutableStateOf(FoldInfo())
     private val paneMenuShortcut = PaneMenuShortcut()
     private val previousPlaceShortcut = PaneMenuShortcut()
@@ -106,11 +110,10 @@ class MainActivity : ComponentActivity() {
         // A system font size change makes the activity again while the cores keep running, and the
         // controller read its first scale from the application: this activity's scale is the one.
         app.displayChanged(resources)
-        // A new wallpaper or system colour makes the activity again, so it is read here alone.
-        VeloTheme.followAccent(systemAccent(this))
+        // A new wallpaper or system colour makes the activity again, so the accent is read here; another theme
+        // (Appearance → Theme, or the phone's own for System) is followed in place ([followTheme]).
+        applyTheme(app.settings.appTheme.dark(systemDark(resources.configuration)))
         val chrome = VeloTheme.colors.chrome.surface.toArgb()
-        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         input = TerminalInputView(this)
         val received = launchTarget(intent)
         // A `rex://settings/…` link is no launch the notice shows: Settings opens at its page, below, once.
@@ -126,6 +129,7 @@ class MainActivity : ComponentActivity() {
 
         // The area behind edge-to-edge content stays dark, including during IME resize.
         val root = FrameLayout(this).apply { setBackgroundColor(chrome) }
+        this.root = root
         // Ask at capture time: switching remote, tab or overview replaces the attached pane views.
         // Compose adds a view to its owner when it is made, so a pane docked by a split comes after
         // a floating one; the stable sort puts the floating panes last, as they are on the screen.
@@ -141,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalBackdropSource provides backdrop, LocalKeyLiftBoost provides NativeKeyLiftBoost) {
                     VeloTheme(size = app.settings.uiSize, paneHighlight = app.settings.paneHighlight.override?.let(::opaque)) {
                         // The Haptic feedback setting, for the library's own haptics too (#309).
-                        ProvideHaptics(app.settings.haptics) {
+                        ProvideHaptics(app.settings.haptics) { run {
                             key(notificationLaunches.generation) {
                                 val gate = notificationLaunches.token?.let { token ->
                                     val leave = { notificationLaunches.clear() }
@@ -158,7 +162,7 @@ class MainActivity : ComponentActivity() {
                             }
                             // Over the screens, which start under it: the start screen or the workspace is ready when it goes.
                             if (splash) Splash(animatorScale = animatorScale()) { splash = false }
-                        }
+                        } }
                     }
                 }
             }
@@ -172,6 +176,10 @@ class MainActivity : ComponentActivity() {
             debugIntent(intent)
         }
 
+        // Another choice of theme is followed at once.
+        lifecycleScope.launch {
+            snapshotFlow { app.settings.appTheme }.collect { followTheme(resources.configuration) }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).collect { info ->
@@ -406,6 +414,30 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         app.displayChanged(resources)
+        followTheme(newConfig)
+    }
+
+    /**
+     * Follows the theme chosen in [config] where it is no longer the one shown: the manifest keeps the activity
+     * through a `uiMode` change.
+     */
+    private fun followTheme(config: Configuration) {
+        val dark = app.settings.appTheme.dark(systemDark(config))
+        if (dark == VeloTheme.colors.dark) return
+        // In place, not by making the activity again: one made again by the app keeps the window from drawing under
+        // the status bar. The screens are drawn anew in the new colours (the key round them in [onCreate]).
+        applyTheme(dark)
+        root?.setBackgroundColor(VeloTheme.colors.chrome.surface.toArgb())
+    }
+
+    /** The [dark] or the light palette with the phone's accent in its tone, the window's colour and the system bars' icons to match. */
+    private fun applyTheme(dark: Boolean) {
+        VeloTheme.follow(dark, systemAccent(this, dark))
+        val chrome = VeloTheme.colors.chrome.surface.toArgb()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(chrome))
+        val clear = android.graphics.Color.TRANSPARENT
+        val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     }
 
     override fun onPause() {

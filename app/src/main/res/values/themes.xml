@@ -1,5 +1,7 @@
 <resources>
-    <!-- Match VeloPalettes.dark.chrome.surface before Compose starts, even on a light device. -->
+    <!-- Dark icons on the system bars: over the light splash of values-notnight. -->
+    <bool name="velo_light_bars">false</bool>
+    <!-- Match VeloPalettes.dark.chrome.surface before Compose starts; MainActivity sets the chosen theme's. -->
     <color name="velo_window_background">#0F1015</color>
     <!-- VeloPalettes.dark.sidebar.surface: the first frame of the app's splash (ui/Splash.kt). -->
     <color name="velo_splash_background">#0B0C11</color>
@@ -12,7 +14,7 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
         <item name="android:statusBarColor">@color/velo_window_background</item>
         <item name="android:navigationBarColor">@color/velo_window_background</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightStatusBar">@bool/velo_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/velo_light_bars</item>
     </style>
 </resources>

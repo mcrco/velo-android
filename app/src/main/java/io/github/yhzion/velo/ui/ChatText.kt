@@ -53,15 +53,11 @@ import io.github.yhzion.velo.ui.theme.RowIconButton
 import io.github.yhzion.velo.ui.theme.VeloTheme
 import io.github.yhzion.velo.ui.theme.rounded
 
-/** The inks of code, on the dark ground every code block has. */
+/** The inks of code, on the ground every code block has: the raised card of the [dark] appearance or of the light one. */
 @Immutable
-private object CodeColors {
-    val keyword = Color(0xFFC49CF5)
-    val string = Color(0xFF9CD39B)
-    val number = Color(0xFFF0B27A)
-    val comment = Color(0xFF7D828C)
-    val added = Color(0xFF8FD694)
-    val removed = Color(0xFFF59A94)
+private class CodeColors(
+    val keyword: Color, val string: Color, val number: Color, val comment: Color, val added: Color, val removed: Color,
+) {
     fun of(ink: CodeInk): Color = when (ink) {
         CodeInk.Keyword -> keyword
         CodeInk.String -> string
@@ -69,6 +65,12 @@ private object CodeColors {
         CodeInk.Comment -> comment
         CodeInk.Added -> added
         CodeInk.Removed -> removed
+    }
+
+    companion object {
+        val dark = CodeColors(Color(0xFFC49CF5), Color(0xFF9CD39B), Color(0xFFF0B27A), Color(0xFF7D828C), Color(0xFF8FD694), Color(0xFFF59A94))
+        // On white: each 4.5 or more, as the dark inks are on their card.
+        val light = CodeColors(Color(0xFF8250DF), Color(0xFF116329), Color(0xFF953800), Color(0xFF6E7781), Color(0xFF116329), Color(0xFFA40E26))
     }
 }
 
@@ -156,10 +158,11 @@ internal fun CodeBlock(text: String, language: String, modifier: Modifier = Modi
     val sizes = VeloTheme.sizes
     val space = VeloTheme.space
     val context = LocalContext.current
-    val drawn = remember(text, language) {
+    val inks = if (VeloTheme.colors.dark) CodeColors.dark else CodeColors.light
+    val drawn = remember(text, language, inks) {
         buildAnnotatedString {
             append(text)
-            for (s in codeSpans(text, language)) addStyle(SpanStyle(color = CodeColors.of(s.ink)), s.start, s.end)
+            for (s in codeSpans(text, language)) addStyle(SpanStyle(color = inks.of(s.ink)), s.start, s.end)
         }
     }
     val shape = rounded(VeloTheme.radii.group)

@@ -627,8 +627,9 @@ private fun StartIntro(current: Int, namedByTheHeading: Boolean, wide: Boolean, 
     }
 }
 
-/** The filled disc of a step that is done (StartKit board: a dark green behind the green check). */
+/** The filled disc of a step that is done (StartKit board: a dark green behind the green check; in light, a pale one). */
 private val StepDoneFill = Color(0xFF1E3A2A)
+private val StepDoneFillLight = Color(0xFFD8F0DE)
 
 /**
  * The three steps, one under another, with their hints: where the user is and what comes next. TalkBack reads the
@@ -671,7 +672,7 @@ private fun StepDisc(number: Int, marker: StepMarker, modifier: Modifier) {
     val c = VeloTheme.surface
     val size = VeloTheme.medium(28.dp)
     val frame = when (marker) {
-        StepMarker.Done -> Modifier.background(StepDoneFill, CircleShape)
+        StepMarker.Done -> Modifier.background(if (VeloTheme.colors.dark) StepDoneFill else StepDoneFillLight, CircleShape)
         StepMarker.Now -> Modifier.background(c.accent, CircleShape)
         StepMarker.Next -> Modifier.border(VeloTheme.medium(1.5.dp), c.glassSelected, CircleShape)
     }

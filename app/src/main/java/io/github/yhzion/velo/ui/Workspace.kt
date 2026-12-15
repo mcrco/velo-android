@@ -1147,7 +1147,8 @@ internal fun Workspace(
                     ?: SidebarHost(remote, active = remote == activeRemote)
             }
             val device = deviceRow(Tailnet.state, Tailnet.paused, s.tailnetName, s.deviceIcon)
-            Sidebar(device, hosts, sidebarSlot(fit.place), SidebarActions(
+            // The sidebar that covers the panes comes back as the screen under a pushed one does ([screenIn]).
+            Sidebar(device, hosts, sidebarSlot(fit.place).then(if (covers) Modifier.screenIn(-ScreenInFrom) else Modifier), SidebarActions(
                 toggleSidebar = { sidebar = false },
                 openSettings = { onSettings(null) },
                 openPalette = ::openPalette,

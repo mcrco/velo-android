@@ -77,8 +77,8 @@ import io.github.yhzion.velo.ui.theme.shownSetting
 /** A 0xRRGGBB colour, opaque. */
 fun opaque(rgb: Int): Color = Color(0xFF000000.toInt() or (rgb and 0xFFFFFF))
 
-/** The colour [highlight] draws the edge in: for Accent the app's accent, which the phone's colours may have set. */
-private fun shownRgb(highlight: PaneHighlight): Int =
+/** The colour [highlight] draws the edge in: for Accent the app's accent, which the phone's colours and the theme may have set. */
+internal fun shownRgb(highlight: PaneHighlight): Int =
     if (highlight.preset == HighlightPreset.Accent) VeloTheme.colors.chrome.accent.toArgb() and 0xFFFFFF else highlight.rgb
 
 /** The hue track of the custom picker: red through the hues back to red. */

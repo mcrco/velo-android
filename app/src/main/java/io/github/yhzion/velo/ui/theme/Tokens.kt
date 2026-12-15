@@ -182,6 +182,9 @@ object VeloPalettes {
         onDanger = Color(0xFF000000), // derived: as onAccent
     )
 
+    /** The light appearance ([LightTokens]). */
+    val light: VeloColors get() = LightTokens.light
+
     val dark = VeloColors(
         dark = true,
         backdrop = Backdrop, // derived: the redesign with gutters and overview is shown in Light only (L09, L20)
@@ -282,12 +285,34 @@ object VeloPalettes {
     )
 }
 
-/** Measured light tokens for dev/tokens/table.py and contrast tests; never loaded by the app. */
-internal object ReferencePalettes {
-    private val Backdrop = VeloPalettes.dark.backdrop
-    private val OkOnDark = Backdrop.ok
-    private val WarningOnDark = Backdrop.warning
-    private val DangerOnDark = Backdrop.danger
+/**
+ * The light appearance (Appearance → Theme, [VeloPalettes.light]): measured from the light images of Rex for iOS where
+ * they show it. Rex keeps its sidebar black in light too; here the sidebar is light, since on a phone it is a whole
+ * screen (the chat list) that takes turns with the chat, and a black one would flash at every turn.
+ */
+private object LightTokens {
+    /** Rex keeps the backdrop black in light; here it is light, as the sidebar is, since Settings and the overview stand on it. */
+    private val Backdrop = SurfaceColors(
+        surface = Color(0xFFE8E8EC), // derived: a step darker than the sidebar, so that the panes and the sheet stand off it
+        text = Color(0xFF151616), // derived: chrome's
+        secondary = Color(0xFF5A595D), // derived: chrome's, darkened to keep 4.5 on this surface
+        disabled = Color(0xFFA0A0A4), // derived: chrome's
+        glass = Color(0xFFF5F5F5), // derived: chrome's (L06 rail discs)
+        glassEdge = Color(0xFFA7A7A7), // derived: chrome's (M01 back disc rim)
+        onGlass = Color(0xFF2D2D2F), // derived: chrome's
+        glassSelected = Color(0xFFD4D2D3), // derived: chrome's
+        selected = Color(0xFFDADADF), // derived: a step darker than the surface
+        divider = Color(0xFFCACACF), // derived: between the surface and the glass edge
+        accent = Color(0xFF336FB1), // L06, as chrome
+        onAccent = Color(0xFFFFFFFF), // derived
+        ok = Color(0xFF1E7B34), // derived: the overlay's green, 3 or more on this surface
+        warning = Color(0xFFC93400), // derived: chrome's
+        danger = Color(0xFFB80012), // derived: the overlay's red
+        dangerText = Color(0xFFB80012), // derived: as danger
+        onDanger = Color(0xFFFFFFFF), // derived
+        selectedEdge = Color(0xFF6E6E70), // derived (#917): chrome's
+        groupEdge = Color(0xFF808286), // derived (#917): 3 over the surface
+    )
 
     private val LightChrome = SurfaceColors(
         surface = Color(0xFFF9F9F9), // L06 pane card, L20 key bar strip
@@ -315,25 +340,25 @@ internal object ReferencePalettes {
         dark = false,
         backdrop = Backdrop,
         sidebar = SurfaceColors(
-            surface = Color(0xFF000000), // L06
-            text = Color(0xFFD5DDE4), // L06 row title, host label
-            secondary = Color(0xFF8C8F94), // derived: Dark's (MB2); L06's group header #808088 is 4.27 on glass
-            disabled = Color(0xFF5F6064), // derived: Dark's
-            glass = Color(0xFF1D1D1D), // L06 "Search" capsule, eye and gear capsule
-            glassEdge = Color(0xFF434343), // L06 "Search" capsule top rim
-            onGlass = Color(0xFFD5DDE4), // derived: text (L06 eye glyph reads #D0D8DD)
-            glassSelected = Color(0xFF383838), // derived: Dark's step from glass to its selected cell
-            selected = Color(0xFF131313), // L06 selected row pill
-            divider = Color(0xFF2B2C30), // derived: Dark's
-            accent = Color(0xFF72ACFA), // L06 dot on the eye
-            onAccent = Color(0xFF000000), // derived: the surface
-            ok = OkOnDark, // derived: the iOS system green of the dark appearance
-            warning = WarningOnDark, // derived: the iOS system orange of the dark appearance
-            danger = DangerOnDark, // derived: the iOS system red of the dark appearance
-            dangerText = DangerOnDark, // derived: as danger
-            onDanger = Color(0xFF000000), // derived
-            selectedEdge = Color(0xFF9EA2AA), // derived (#917): Dark's; the light sidebar's glass is dark too
-            groupEdge = Color(0xFF61656E), // derived (#917): Dark's
+            surface = Color(0xFFF2F2F5), // derived: a step darker than chrome, as the dark sidebar is a step darker than its chrome
+            text = Color(0xFF151616), // derived: chrome's
+            secondary = Color(0xFF5E5D61), // derived: chrome's, a little darker to keep 4.5 on this glass
+            disabled = Color(0xFFA7A7A7), // derived: chrome's
+            glass = Color(0xFFE5E5EA), // derived: the surface a step darker, the dark sidebar's step from its surface to its glass
+            glassEdge = Color(0xFFC9C9CF), // derived: a step darker than the glass
+            onGlass = Color(0xFF2D2D2F), // derived: chrome's
+            glassSelected = Color(0xFFD4D3D8), // derived: chrome's selected cell
+            selected = Color(0xFFE2E2E8), // derived: the dark sidebar's pill step, the other way
+            divider = Color(0xFFD3D3D8), // derived: between the surface and the glass edge
+            accent = Color(0xFF336FB1), // L06, as chrome
+            onAccent = Color(0xFFFFFFFF), // derived
+            ok = Color(0xFF248A3D), // derived: chrome's
+            warning = Color(0xFFC93400), // derived: chrome's
+            danger = Color(0xFFD70015), // derived: chrome's
+            dangerText = Color(0xFFD70015), // derived: chrome's
+            onDanger = Color(0xFFFFFFFF), // derived
+            selectedEdge = Color(0xFF6E6E70), // derived (#917): chrome's
+            groupEdge = Color(0xFF888A8E), // derived (#917): chrome's
         ),
         chrome = LightChrome,
         overlay = SurfaceColors(

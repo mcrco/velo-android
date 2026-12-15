@@ -25,7 +25,7 @@ private class Pair(val what: String, val on: String, val fg: Color, val bg: Colo
 private class Drawn(val name: String, val c: SurfaceColors, val surfaces: List<Color>, val textOnGlass: Boolean, val rows: Boolean = true)
 
 class TokensContrastTest {
-    private val appearances = listOf("dark" to VeloTheme.colors, "reference light" to ReferencePalettes.light)
+    private val appearances = listOf("dark" to VeloPalettes.dark, "light" to VeloPalettes.light)
 
     /** Every ninth of each channel: 729 colours, the corners of the colour cube among them. */
     private val anyColour: List<Color> = buildList {
@@ -193,17 +193,16 @@ class TokensContrastTest {
         }
     }
 
-    @Test fun theSidebarAndTheBackdropAreDarkInBothAppearances() {
-        // Measured: in every image of Rex for iOS, the light ones included, they are black or near-black.
-        // Its text is light: the Duo's own reads #D5DDE4 in the light clip, a luminance of 0.71.
-        for ((appearance, colors) in appearances) for (c in listOf(colors.sidebar, colors.backdrop)) {
-            assertTrue(appearance, luminance(c.surface) < 0.01 && luminance(c.text) > 0.6)
-        }
+    @Test fun theSidebarAndTheBackdropAreDarkInDarkAndLightInLight() {
+        // Rex for iOS keeps them black in light too; on a phone the sidebar is a whole screen, and Settings stands on
+        // the backdrop, so here each follows its appearance.
+        for (c in listOf(VeloPalettes.dark.sidebar, VeloPalettes.dark.backdrop)) assertTrue(luminance(c.surface) < 0.01 && luminance(c.text) > 0.6)
+        for (c in listOf(VeloPalettes.light.sidebar, VeloPalettes.light.backdrop)) assertTrue(luminance(c.surface) > 0.7 && luminance(c.text) < 0.05)
     }
 
-    @Test fun appChromeAndOverlaysAreDarkUnlikeTheLightReference() {
-        for (c in listOf(ReferencePalettes.light.chrome, ReferencePalettes.light.overlay)) assertTrue(luminance(c.surface) > 0.8)
-        for (c in listOf(VeloTheme.colors.chrome, VeloTheme.colors.overlay)) assertTrue(luminance(c.surface) < 0.05)
+    @Test fun everySurfaceFollowsItsAppearance() {
+        for (c in VeloPalettes.light.let { listOf(it.chrome, it.overlay, it.sheet, it.sidebar, it.backdrop) }) assertTrue(luminance(c.surface) > 0.7)
+        for (c in VeloPalettes.dark.let { listOf(it.chrome, it.overlay, it.sheet, it.sidebar, it.backdrop) }) assertTrue(luminance(c.surface) < 0.05)
     }
 
     @Test fun materialComponentsThatRemainAreReadableOnEverySurface() {
@@ -334,7 +333,7 @@ class TokensContrastTest {
         // Sheet's tested cell backgrounds per theme (#911): default pane bg, pure black/white, and a tinted cell.
         val cellBgs = mapOf(
             "dark" to listOf("default" to Color(0xFF0F1015), "black" to Color(0xFF000000), "tinted" to Color(0xFF1E2028)),
-            "reference light" to listOf("default" to Color(0xFFFFFFFF), "chrome" to Color(0xFFF9F9F9), "tinted" to Color(0xFFECEDF1)),
+            "light" to listOf("default" to Color(0xFFFFFFFF), "chrome" to Color(0xFFF9F9F9), "tinted" to Color(0xFFECEDF1)),
         )
         val failures = buildList {
             for ((appearance, colors) in appearances) {

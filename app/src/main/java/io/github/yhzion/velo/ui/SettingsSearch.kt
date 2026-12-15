@@ -119,6 +119,7 @@ private fun alertKind(kind: PaneAlertKind, ko: String): List<SettingEntry> {
 
 /** Every setting the search finds, in the order of the pages. */
 internal val SettingsCatalog: List<SettingEntry> = listOf(
+    SettingEntry("Theme", "테마", Appearance, tag = "appearance-theme", words = "light, dark, system, night mode, dark mode, light mode, 다크 모드, 라이트 모드"),
     SettingEntry("Size", "크기", Appearance, tag = "appearance-size", words = "interface size, ui size, scale, 화면 크기, 인터페이스"),
     SettingEntry("Pane style", "창 스타일", Appearance, tag = "appearance-pane-style", words = "padding, compact, comfortable, 여백"),
     SettingEntry("Show coding agents as a chat", "코딩 에이전트를 채팅으로 보기", Appearance, tag = "appearance-agent-chat", subtitle = AgentChatCaption,

@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerType
@@ -732,13 +733,16 @@ fun StateChip(text: String, status: Status, modifier: Modifier = Modifier) {
     }
 }
 
-/** The green of a chip's words (Controls board); the other states' words are their colour lightened as much. */
+/** The green of a chip's words (Controls board); the other states' words are their colour lightened as much, or darkened on a light surface. */
 private val OkChipText = Color(0xFF7EE29A)
 
-private fun stateChipText(status: Status, tint: Color, c: SurfaceColors): Color = when (status) {
-    Status.Ok -> OkChipText
-    Status.Off -> c.secondary
-    else -> lerp(tint, Color.White, 0.4f)
+private fun stateChipText(status: Status, tint: Color, c: SurfaceColors): Color {
+    val light = c.surface.luminance() > 0.5f
+    return when (status) {
+        Status.Ok -> if (light) lerp(c.ok, Color.Black, 0.2f) else OkChipText
+        Status.Off -> c.secondary
+        else -> lerp(tint, if (light) Color.Black else Color.White, 0.4f)
+    }
 }
 
 private fun statusColor(status: Status, c: SurfaceColors): Color = when (status) {

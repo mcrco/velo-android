@@ -1,0 +1,7 @@
+<resources>
+    <!-- On a phone in its light theme the app starts light (Appearance → Theme is System unless changed): Android's
+         splash in VeloPalettes.light's sidebar surface, under dark bar icons. The window's own colour is set as the
+         activity starts (MainActivity.applyTheme), for the theme chosen. -->
+    <color name="velo_splash_background">#F2F2F5</color>
+    <bool name="velo_light_bars">true</bool>
+</resources>

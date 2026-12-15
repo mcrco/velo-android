@@ -178,13 +178,13 @@ class SettingsScrollFocusTest(private val width: ScanWidth) {
                 "settings-page-title",
                 "settings-close",
                 "appearance-interface-header",
-                "appearance-size-label",
+                "appearance-theme-label",
             )
         } else {
             listOf(
                 "settings-page-title",
                 "appearance-interface-header",
-                "appearance-size-label",
+                "appearance-theme-label",
             )
         }
         val start = order.indexOf(expected.first())
@@ -323,7 +323,8 @@ class SettingsScrollFocusTest(private val width: ScanWidth) {
             val content = bounds("appearance-content").bottom - bounds("settings-page-title").top
             val margin = bounds("appearance-content").bottom - bounds("appearance-terminal-group").bottom
             assertEquals("Appearance bottom inset", 24f, margin.value, .5f)
-            assertTrue("Appearance: $content in $viewport", content <= viewport * 1.2f)
+            // A fifth of the viewport over it, and a row more for the Theme row (Appearance → Theme).
+            assertTrue("Appearance: $content in $viewport", content <= viewport * 1.3f)
         }
     }
 
@@ -346,6 +347,12 @@ class SettingsScrollFocusTest(private val width: ScanWidth) {
             row.performClick()
         }
         fun page(title: String) = compose.onNodeWithTag("settings-page-title", true).assertTextEquals(title).assertIsDisplayed()
+        // Back keeps where the page was scrolled to: on a page taller than the screen (Appearance) the title has gone
+        // with the scroll, and the row the page was opened from is where it was.
+        fun backTo(title: String, row: String) {
+            compose.onNodeWithTag("settings-page-title", true).assertTextEquals(title)
+            compose.onNodeWithTag(row, true).assertIsDisplayed()
+        }
         val rows = mapOf(
             SettingsLevel.Highlight to "appearance-highlight", SettingsLevel.Font to "appearance-font",
             SettingsLevel.Cursor to "appearance-cursor", SettingsLevel.KeyBar to "keyboard-key-bar-nav",
@@ -363,7 +370,7 @@ class SettingsScrollFocusTest(private val width: ScanWidth) {
                 val back = compose.onNodeWithTag("settings-back")
                 if (width == ScanWidth.Unfolded) back.assertTextEquals(category.title)
                 back.performClick()
-                page(category.title)
+                backTo(category.title, "$row-row")
             }
             if (width == ScanWidth.Phone) compose.onNodeWithTag("settings-back").performClick()
         }

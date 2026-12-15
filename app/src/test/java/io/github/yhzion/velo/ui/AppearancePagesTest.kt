@@ -101,6 +101,7 @@ class AppearancePagesTest {
         uncut("appearance-bold-bright-options", BoldBright.entries.map { it.label })
         tag("appearance-font-grid").assertExists()
         tag("workspace-overview-row").assertDoesNotExist()
+        beside("appearance-theme")
         beside("appearance-size")
         beside("appearance-pane-style")
         beside("appearance-font-size", "slider")
@@ -117,7 +118,8 @@ class AppearancePagesTest {
         beside("workspace-rail-position")
         beside("workspace-minimized", "menu")
         beside("workspace-last-tab")
-        assertTrue("Appearance $appearance", appearance.bottom - appearance.top <= 790.dp)
+        // 790 before the Theme row (Appearance → Theme), and that row.
+        assertTrue("Appearance $appearance", appearance.bottom - appearance.top <= 850.dp)
         assertTrue("Workspace $workspace", workspace.bottom - workspace.top <= 700.dp)
         compose.onNodeWithContentDescription("Grid").performClick()
         compose.onNode(isSelectable() and hasContentDescription("Keep the session")).assertIsSelected()

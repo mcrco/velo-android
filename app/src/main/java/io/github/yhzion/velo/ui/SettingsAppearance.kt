@@ -37,6 +37,7 @@ import io.github.yhzion.velo.ui.theme.NavigationRow
 import io.github.yhzion.velo.ui.theme.SettingRow
 import io.github.yhzion.velo.ui.theme.SwitchRow
 import io.github.yhzion.velo.ui.theme.UiSize
+import io.github.yhzion.velo.ui.theme.AppTheme
 import io.github.yhzion.velo.ui.theme.VeloSegmented
 import io.github.yhzion.velo.ui.theme.VeloSlider
 import io.github.yhzion.velo.ui.theme.VeloTheme
@@ -63,6 +64,12 @@ internal fun AppearanceSettings(host: SettingsHost, openFont: () -> Unit) {
     Column(Modifier.fillMaxWidth().testTag("appearance-content").padding(bottom = VeloTheme.space.s24)) {
         GroupHeader("Display", Modifier.testTag("appearance-interface-header"), first = true)
         GroupCard(Modifier.testTag("appearance-interface-group")) {
+            // The terminals keep the theme Rex gives them; this is the app's own.
+            SettingRow("Theme", tag = "appearance-theme") {
+                VeloSegmented(AppTheme.entries, s.appTheme, { it.name }, Modifier.testTag("appearance-theme-options"),
+                    optionTag = { "appearance-theme-${it.saved}" }, onPick = s::saveAppTheme)
+            }
+            GroupDivider()
             SettingRow("Size", tag = "appearance-size") {
                 VeloSegmented(UiSize.entries, s.uiSize, { it.name }, Modifier.testTag("appearance-size-options"),
                     optionTag = { "appearance-size-${it.name.lowercase()}" }, onPick = s::saveUiSize)
@@ -80,7 +87,7 @@ internal fun AppearanceSettings(host: SettingsHost, openFont: () -> Unit) {
             NavigationRow("Highlight color", { session.openLevel(SettingsLevel.Highlight) },
                 tag = "appearance-highlight") {
                 Summary(highlight.preset?.label ?: "Custom ${hexOf(highlight.rgb)}", "appearance-highlight-value")
-                Box(Modifier.size(VeloTheme.space.s12).background(opaque(highlight.rgb), CircleShape))
+                Box(Modifier.size(VeloTheme.space.s12).background(opaque(shownRgb(highlight)), CircleShape))
             }
             GroupDivider()
             SwitchRow("Show coding agents as a chat", s.agentChat, s::saveAgentChat, subtitle = AgentChatCaption, tag = "appearance-agent-chat")

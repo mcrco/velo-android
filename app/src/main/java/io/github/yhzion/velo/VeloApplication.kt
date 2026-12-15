@@ -67,9 +67,11 @@ class VeloApplication : Application() {
         // When a Compose update makes ScrollFocusEventTest's test of Compose's default fail, decide this line again.
         @OptIn(ExperimentalComposeUiApi::class)
         AndroidComposeUiFlags.isScrollAccessibilityFocusEventEnabled = false
-        // Replace any per-app light override from an older install, never the device-wide mode.
+        // Clear the per-app night override that releases before 2.42.0 set here on every start: with it Android
+        // reports night whatever the phone's theme, and Appearance → Theme → System could never be light. AUTO
+        // leaves the app on the phone's own mode; Velo then draws the theme chosen (MainActivity.applyTheme).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(UiModeManager::class.java)?.setApplicationNightMode(UiModeManager.MODE_NIGHT_YES)
+            getSystemService(UiModeManager::class.java)?.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
         }
     }
 }

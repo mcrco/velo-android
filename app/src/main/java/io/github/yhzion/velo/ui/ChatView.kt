@@ -3,13 +3,24 @@ package io.github.yhzion.velo.ui
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -83,6 +94,8 @@ import io.github.yhzion.velo.chat.runSummary
 import io.github.yhzion.velo.chat.toolDetails
 import io.github.yhzion.velo.chat.toolSummary
 import io.github.yhzion.velo.ui.theme.ButtonKind
+import io.github.yhzion.velo.ui.theme.Feel
+import io.github.yhzion.velo.ui.theme.rememberFeel
 import io.github.yhzion.velo.ui.theme.Capsule
 import io.github.yhzion.velo.ui.theme.GlassIconButton
 import io.github.yhzion.velo.ui.theme.MenuItem
@@ -99,6 +112,7 @@ import io.github.yhzion.velo.ui.theme.rounded
 import io.github.yhzion.velo.chat.ChatAgent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
@@ -151,9 +165,11 @@ internal fun ChatScreen(
     val onLinkOnce = remember { { target: String, shown: Boolean -> link(target, shown) } }
     val attach = rememberAttach(chat)
     val working = connected && chat.prompt == null && (chat.working || heading.activity == "working")
+    FeelsTheTurn(working, chat.prompt)
     VeloSurface(VeloTheme.colors.chrome) {
         val c = VeloTheme.surface
-        Column(modifier.background(c.surface).testTag("chat")) {
+        // The fill stays where it is, over the terminal behind the chat; what is on it comes in as the next screen does.
+        Box(modifier.background(c.surface).testTag("chat")) { Column(Modifier.fillMaxSize().screenIn(ScreenInFrom)) {
             if (header) {
                 Header(chat.agent, heading, connected, working, waiting = chat.prompt != null, siblings, onTerminal, onPane)
                 Box(Modifier.fillMaxWidth().height(VeloTheme.sizes.edge).background(c.divider))
@@ -170,12 +186,53 @@ internal fun ChatScreen(
                 VeloButton("Reconnect", onReconnect)
             } else {
                 val scope = rememberCoroutineScope()
-                chat.prompt?.let { prompt ->
-                    PromptCard(prompt, chat.answering, onTerminal) { target -> scope.launch { chat.answer(prompt, target) } }
+                val feel = rememberFeel()
+                // The question grows in over the message box, and shrinks away once it is answered.
+                val prompt = chat.prompt
+                val asked = remember { arrayOfNulls<ScreenPrompt>(1) }
+                if (prompt != null) asked[0] = prompt
+                val moves = animates(rememberAnimatorScale())
+                AnimatedVisibility(prompt != null,
+                    enter = if (moves) fadeIn(tween(200)) + expandVertically(tween(240, easing = FastOutSlowInEasing), expandFrom = Alignment.Bottom) else EnterTransition.None,
+                    exit = if (moves) fadeOut(tween(150)) + shrinkVertically(tween(200, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Bottom) else ExitTransition.None) {
+                    asked[0]?.let { shown ->
+                        PromptCard(shown, chat.answering, onTerminal) { target -> feel(Feel.Confirm); scope.launch { chat.answer(shown, target) } }
+                    }
                 }
                 MessageBox(chat, working, field, attach, isCurrent, sendAnswer = { prompt, target, text -> scope.launch { chat.answer(prompt, target, text) } })
             }
+        } }
+    }
+}
+
+/** How long a turn works before its end is felt: a short one is the person's own doing, and is seen. */
+private const val FeltTurnMs = 3_000L
+
+/** How long the turn has to stay over before its end is felt: the program can stop and go on at once. */
+private const val TurnOverMs = 700L
+
+/**
+ * What is felt of the agent while its chat is on screen: a tap when it ends a turn that took a while, and a stronger
+ * one when it stops at a question. Nothing for what was already so when the chat opened.
+ */
+@Composable
+private fun FeelsTheTurn(working: Boolean, prompt: ScreenPrompt?) {
+    val feel = rememberFeel()
+    val since = remember { longArrayOf(0L) }
+    LaunchedEffect(working) {
+        if (working) since[0] = System.currentTimeMillis()
+        else if (since[0] > 0L) {
+            val took = System.currentTimeMillis() - since[0]
+            delay(TurnOverMs)
+            since[0] = 0L
+            if (took >= FeltTurnMs) feel(Feel.Confirm)
         }
+    }
+    val asking = prompt != null
+    val wasAsking = remember { booleanArrayOf(asking) }
+    LaunchedEffect(asking) {
+        if (asking && !wasAsking[0]) feel(Feel.ThresholdOn)
+        wasAsking[0] = asking
     }
 }
 
@@ -252,11 +309,13 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
     }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val motion = rememberAnimatorScale()
     val away by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 1 } }
     // A message from here goes to the end, wherever the person was reading.
     val mine = sent.size
     LaunchedEffect(mine) { if (mine > 0) list.scrollToItem(0) }
-    BoxWithConstraints(modifier) {
+    // The conversation fades in where "Opening the conversation…" was, and not again as it grows.
+    BoxWithConstraints(modifier.screenIn(0.dp)) {
         // A line of text is read well up to some 70 letters: on a wide screen the conversation stays in the middle.
         val side = maxOf(space.s20, (maxWidth - ReadingMost) / 2)
         val newest = entries.lastOrNull()?.id
@@ -266,11 +325,17 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
             item("end", "end") {
                 Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) {
                     // A tool at work is named by its own line, just above.
-                    if (working) Working(heading.summary.takeIf { entries.lastOrNull() !is ToolRun }.orEmpty())
+                    val moves = animates(motion)
+                    AnimatedVisibility(working, enter = if (moves) fadeIn(tween(200)) + expandVertically(tween(200)) else EnterTransition.None,
+                        exit = if (moves) fadeOut(tween(150)) + shrinkVertically(tween(200)) else ExitTransition.None) {
+                        Working(heading.summary.takeIf { entries.lastOrNull() !is ToolRun }.orEmpty())
+                    }
                 }
             }
-            items(sent.asReversed(), { "sent-${it.at}" }, { "sent" }) { Bubble(it.text, it.files.joinToString(", ").ifEmpty { null }, "sent-${it.at}", chat, faint = true) }
-            items(entries.asReversed(), ChatItem::id, { it::class }) { Entry(it, chat, live = working && it.id == newest, onLink) }
+            items(sent.asReversed(), { "sent-${it.at}" }, { "sent" }) {
+                Box(Modifier.chatItem(this, motion)) { Bubble(it.text, it.files.joinToString(", ").ifEmpty { null }, "sent-${it.at}", chat, faint = true) }
+            }
+            items(entries.asReversed(), ChatItem::id, { it::class }) { Box(Modifier.chatItem(this, motion)) { Entry(it, chat, live = working && it.id == newest, onLink) } }
             if (log.cut) item("cut", "note") { Note("Earlier messages are not shown") }
         }
         if (away) GlassIconButton(Icons.Default.KeyboardArrowDown, "Go to the newest message", { scope.launch { list.scrollToItem(0) } },
@@ -301,7 +366,8 @@ private fun Bubble(text: String, extra: String?, id: String, chat: ChatPane, fai
     val open = chat.opened[id] == true
     var longer by remember(id) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().alpha(if (faint) 0.6f else 1f), Alignment.CenterEnd) {
-        Column(Modifier.fillMaxWidth(0.88f).wrapContentWidth(Alignment.End).clip(rounded(VeloTheme.radii.card)).background(c.glass)
+        // Light glass is all but the surface's colour: there the bubble is the selected fill, a grey that stands off it.
+        Column(Modifier.fillMaxWidth(0.88f).wrapContentWidth(Alignment.End).clip(rounded(VeloTheme.radii.card)).background(if (VeloTheme.colors.dark) c.glass else c.selected)
             .padding(horizontal = space.s16, vertical = space.s12).semantics { if (faint) stateDescription = "Sending" }) {
             if (extra != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AttachFile, null, Modifier.size(VeloTheme.sizes.statusIcon), tint = c.secondary)
@@ -366,7 +432,8 @@ private fun Tools(run: ToolRun, chat: ChatPane, live: Boolean, onLink: (String, 
     val one = run.calls.singleOrNull()
     val shown = chat.opened[if (one != null) "call-${one.id}" else run.id] == true
     // What was done stands back behind what was said: a line of small print, which becomes a card once it is opened.
-    Column(Modifier.fillMaxWidth().then(if (shown) Modifier.clip(rounded(VeloTheme.radii.group)).background(VeloTheme.colors.raised) else Modifier)) {
+    val grows = if (animates(rememberAnimatorScale())) Modifier.animateContentSize(tween(220, easing = FastOutSlowInEasing)) else Modifier
+    Column(Modifier.fillMaxWidth().then(grows).then(if (shown) Modifier.clip(rounded(VeloTheme.radii.group)).background(VeloTheme.colors.raised) else Modifier)) {
         if (one != null) return@Column Call(one, chat, live, onLink, inset = shown)
         val open = chat.opened[run.id] == true
         val failed = run.calls.count { it.failed }
@@ -522,8 +589,10 @@ internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester,
     val blocked = prompt != null && typed == null
     val scope = rememberCoroutineScope()
     val ready = draft.ready && !blocked && !chat.answering && (typed == null || draft.text.isNotBlank() && draft.attachments.isEmpty())
+    val feel = rememberFeel()
     fun send() {
         if (!ready) return
+        feel(Feel.Confirm)
         if (prompt != null && typed != null) {
             // One row of a menu takes one line.
             sendAnswer(prompt, typed, draft.text.trim().replace(Regex("\\s*\\n\\s*"), " "))
@@ -572,7 +641,7 @@ internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester,
                     field()
                 }
             }
-            if (working && draft.text.isEmpty() && draft.attachments.isEmpty()) RoundAction(Icons.Default.Stop, "Interrupt", true) { scope.launch { chat.interrupt() } }
+            if (working && draft.text.isEmpty() && draft.attachments.isEmpty()) RoundAction(Icons.Default.Stop, "Interrupt", true) { feel(Feel.ThresholdOff); scope.launch { chat.interrupt() } }
             else RoundAction(Icons.Default.ArrowUpward, if (draft.sending) "Sending" else "Send", ready, onClick = ::send)
         }
     }
@@ -586,9 +655,14 @@ private val boxHeight: Dp @Composable get() = VeloTheme.sizes.control + 8.dp
 private fun RoundAction(icon: ImageVector, label: String, enabled: Boolean, tag: String = "chat-send", strong: Boolean = true, onClick: () -> Unit) {
     val c = VeloTheme.surface
     val accent = strong && enabled
-    Box(Modifier.size(boxHeight).clip(Capsule).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), Alignment.Center) {
-        Box(Modifier.size(boxHeight - 16.dp).clip(Capsule).background(if (accent) c.accent else c.glassSelected), Alignment.Center) {
-            Icon(icon, label, Modifier.size(VeloTheme.sizes.icon), tint = if (accent) c.onAccent else if (enabled) c.onGlass else c.secondary)
+    // The disc takes the accent and gives it back gradually, and gives way under the finger.
+    val moves = animates(rememberAnimatorScale())
+    val fill by animateColorAsState(if (accent) c.accent else c.glassSelected, if (moves) tween(180) else tween(0), label = "disc")
+    val ink by animateColorAsState(if (accent) c.onAccent else if (enabled) c.onGlass else c.secondary, if (moves) tween(180) else tween(0), label = "glyph")
+    val touch = remember { MutableInteractionSource() }
+    Box(Modifier.size(boxHeight).clip(Capsule).clickable(touch, null, enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag), Alignment.Center) {
+        Box(Modifier.size(boxHeight - 16.dp).givesWay(touch).clip(Capsule).background(fill), Alignment.Center) {
+            Icon(icon, label, Modifier.size(VeloTheme.sizes.icon), tint = ink)
         }
     }
 }

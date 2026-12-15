@@ -4,6 +4,17 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.42.0 - 2026-12-15
+
+### Added
+
+- A light theme. Settings → Appearance → Theme: System follows the phone's dark mode, or pick Light or Dark. Terminals keep their own colors.
+- Chat: a light tap when you send, when the agent stops to ask you something, and when a longer reply finishes. The Haptic feedback setting turns them off.
+
+### Changed
+
+- Phone: the chat and the list of chats slide in as you move between them, new messages fade in, tool details open smoothly, and the send button gives under your finger.
+
 ## 2.41.0 - 2026-12-14
 
 ### Changed
