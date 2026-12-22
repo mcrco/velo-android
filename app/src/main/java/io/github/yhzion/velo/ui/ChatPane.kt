@@ -1,6 +1,7 @@
 package io.github.yhzion.velo.ui
 
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -165,7 +166,8 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
     }
 
     private fun look(screen: String) {
-        val next = screenPrompt(screen)
+        // What a program draws is anyone's: a screen the reader cannot follow shows no menu, and the terminal keeps it.
+        val next = runCatching { screenPrompt(screen) }.onFailure { Log.w("velo.chat", "screen not read as a menu", it) }.getOrNull()
         val before = prompt
         if (next == null || before == null || !next.same(before)) {
             promptSince = SystemClock.uptimeMillis()

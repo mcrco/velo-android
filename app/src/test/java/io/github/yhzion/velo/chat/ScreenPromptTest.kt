@@ -211,4 +211,11 @@ $rule
         assertFalse("a menu waits; nothing works", screenWorking(agy))
         assertNotNull(screenPrompt(agy))
     }
+
+    @Test fun aSubmitOrNextLineWithNoNumberedRowIsNoMenu() {
+        // A pane at a "Next" line, with no numbered row under a digit: there is no row to start from (a crash in 2.42.0).
+        assertNull(screenPrompt("Some reply\n\n  Next\n\n  enter to continue"))
+        assertNull(screenPrompt("  > 1. a quoted step\n" + "\n".repeat(70) + "Submit\n  esc to cancel"))
+        assertNull(screenPrompt("Submit"))
+    }
 }

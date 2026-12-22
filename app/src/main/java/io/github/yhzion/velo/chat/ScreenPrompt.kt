@@ -63,7 +63,9 @@ private fun numbered(lines: List<String>): ScreenPrompt? {
     val mark = lines.indexOfLast { l -> NUMBERED.matchEntire(l)?.groupValues?.get(1)?.isNotEmpty() == true }
     // A menu whose mark stands on its Submit row marks no numbered one.
     val submitAt = lines.indexOfLast { SUBMIT.matchEntire(it) != null }
-    val from = if (mark >= 0 && mark > submitAt - 60) mark else lines.indexOfLast { NUMBERED.matchEntire(it) != null && it.trimStart().first().isDigit() }.takeIf { submitAt >= 0 } ?: return null
+    // Without a mark, a menu whose mark is on its Submit row starts at its last numbered row; with neither there is none.
+    val from = if (mark >= 0 && mark > submitAt - 60) mark
+        else lines.indexOfLast { NUMBERED.matchEntire(it) != null && it.trimStart().first().isDigit() }.takeIf { it >= 0 && submitAt >= 0 } ?: return null
     fun number(i: Int) = NUMBERED.matchEntire(lines[i])!!.groupValues[2].toInt()
     // Up to the first option: each one above has the next lower number.
     val rows = sortedMapOf(number(from) to from)

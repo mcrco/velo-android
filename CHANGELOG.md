@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.42.1 - 2026-12-21
+
+### Fixed
+
+- Chat: Velo no longer closes when it opens a chat whose agent shows a "Next" or "Submit" line with no numbered choices.
+
 ## 2.42.0 - 2026-12-15
 
 ### Added
