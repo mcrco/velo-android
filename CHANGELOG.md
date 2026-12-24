@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.44.0 - 2026-12-23
+
+### Added
+
+- Chat: a small "Syncing" label shows at the top while Velo catches up on the conversation, such as when you come back to the app or the connection returns. Once it goes away, what you see is the latest.
+
 ## 2.43.0 - 2026-12-23
 
 ### Added

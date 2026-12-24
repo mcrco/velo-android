@@ -71,6 +71,12 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
     var phase by mutableStateOf(ChatPhase.Opening)
         private set
     /**
+     * What is shown is all there is: the reader that runs now has sent the whole conversation. False from the moment a
+     * reader starts (the chat opened again, the link came back, the app came back) until it has, and while none runs.
+     */
+    var current by mutableStateOf(false)
+        private set
+    /**
      * The machine answers, but no new connection to it can be made for the conversation: it does not change any more. So
      * it goes when the machine has got another name on the tailnet, while the connection made to the old one lives on.
      */
@@ -108,6 +114,7 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
         val before = log
         log = next
         phase = ChatPhase.Live
+        current = true
         unreachable = false
         // Each new message of the person takes the place of the oldest one that was sent from here.
         sent.removeAll { it.session != next.session && it.session.isNotEmpty() }
@@ -120,10 +127,13 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
      * Follows the conversation until cancelled, through ends that pass: the agent was started again, the link went.
      * The caller runs this while the connection is up and the chat is on screen.
      */
-    suspend fun follow(script: String): Nothing = coroutineScope {
+    suspend fun follow(script: String): Nothing = try { following(script) } finally { current = false }
+
+    private suspend fun following(script: String): Nothing = coroutineScope {
         var pause = FIRST_PAUSE_MS
         var failures = 0
         while (true) {
+            current = false
             val begun = SystemClock.uptimeMillis()
             var chat = 0L
             val beat = launch {
@@ -137,6 +147,7 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
                 done.invokeOnCancellation { conn.stopChat(chat) }
             }
             beat.cancel()
+            current = false
             // A reader that ran for a while was well: what ended it is news. One that ends at once would only end again.
             pause = if (SystemClock.uptimeMillis() - begun > LONGEST_PAUSE_MS) FIRST_PAUSE_MS else (pause * 2).coerceAtMost(LONGEST_PAUSE_MS)
             if (end != "OK" && end != "Canceled" && log == null) phase = ChatPhase.Failed

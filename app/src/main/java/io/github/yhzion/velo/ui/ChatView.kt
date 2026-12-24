@@ -175,7 +175,7 @@ internal fun ChatScreen(
                 Box(Modifier.fillMaxWidth().height(VeloTheme.sizes.edge).background(c.divider))
             }
             // Under the bar there is no line, nor over the message box: what is scrolled there goes out.
-            Messages(chat, heading, working, onTerminal, onReconnect, onLinkOnce, Modifier.weight(1f).fillMaxWidth().fadesOut(c.surface, VeloTheme.space.s16, top = !header))
+            Messages(chat, heading, working, syncing = connected && !chat.unreachable && !chat.current, onTerminal, onReconnect, onLinkOnce, Modifier.weight(1f).fillMaxWidth().fadesOut(c.surface, VeloTheme.space.s16, top = !header))
             // What is on screen is old, and nothing else says so; with nothing on screen, the empty chat does.
             if (connected && chat.unreachable && chat.log != null) Row(Modifier.fillMaxWidth().padding(start = VeloTheme.space.s20, end = VeloTheme.space.s12, top = VeloTheme.space.s8), verticalAlignment = Alignment.CenterVertically) {
                 Text("New messages are not coming in.", Modifier.weight(1f), color = c.warning, style = VeloTheme.type.caption)
@@ -284,7 +284,7 @@ private fun Header(
 }
 
 @Composable
-private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onTerminal: () -> Unit, onReconnect: () -> Unit, onLink: (String, Boolean) -> Unit, modifier: Modifier) {
+private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, syncing: Boolean, onTerminal: () -> Unit, onReconnect: () -> Unit, onLink: (String, Boolean) -> Unit, modifier: Modifier) {
     val c = VeloTheme.surface
     val space = VeloTheme.space
     val log = chat.log
@@ -348,6 +348,7 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
             }
             if (log.cut) item("cut", "note") { Note("Earlier messages are not shown") }
         }
+        Syncing(syncing, motion, Modifier.align(Alignment.TopCenter).padding(top = space.s8))
         if (away) GlassIconButton(Icons.Default.KeyboardArrowDown, "Go to the newest message", { scope.launch { list.scrollToItem(0) } },
             Modifier.align(Alignment.BottomEnd).padding(space.s12))
     }
@@ -360,6 +361,32 @@ private fun Entry(item: ChatItem, chat: ChatPane, live: Boolean, onLink: (String
         is AgentReply -> SelectionContainer { MarkdownText(item.blocks, onLink, Modifier.fillMaxWidth()) }
         is ToolRun -> Tools(item, chat, live, onLink)
         is ChatNote -> Note(item.text)
+    }
+}
+
+/** How long the conversation is read before that is shown: a quick one passes unseen, and nothing flickers. */
+internal const val SyncingShownAfterMs = 400L
+
+/**
+ * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. It comes
+ * after [SyncingShownAfterMs], and goes as soon as the whole conversation is in.
+ */
+@Composable
+internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(syncing) {
+        if (syncing) delay(SyncingShownAfterMs)
+        shown = syncing
+    }
+    val c = VeloTheme.surface
+    val moves = animates(motion)
+    AnimatedVisibility(shown, modifier, enter = if (moves) fadeIn(tween(200)) else EnterTransition.None, exit = if (moves) fadeOut(tween(250)) else ExitTransition.None) {
+        Row(Modifier.testTag("chat-syncing").glassControl().padding(horizontal = VeloTheme.space.s12, vertical = VeloTheme.space.s4)
+            .clearAndSetSemantics { contentDescription = "Syncing newer messages"; liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically) {
+            WorkingSpinner(VeloTheme.sizes.mark * 2, description = null)
+            Text("Syncing", Modifier.padding(start = VeloTheme.space.s8), color = c.secondary, style = VeloTheme.type.caption, maxLines = 1)
+        }
     }
 }
 
