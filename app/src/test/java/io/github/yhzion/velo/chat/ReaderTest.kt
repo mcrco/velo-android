@@ -38,13 +38,31 @@ class ReaderTest {
         assertEquals("a.txt", log.items.filterIsInstance<ToolRun>().single().calls.single().result)
     }
 
+    @Test fun eachAgentsDatesComeWithWhatItSaid() {
+        val session = "11111111-2222-3333-4444-555555555555"
+        File(home.newFolder(".claude", "projects", "-work"), "$session.jsonl").writeText("""
+            {"type":"user","uuid":"u1","parentUuid":null,"timestamp":"2026-12-23T14:00:00.250Z","message":{"role":"user","content":"Hello"}}
+            {"type":"assistant","uuid":"u2","parentUuid":"u1","timestamp":"2026-12-23T14:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"Hi"},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}
+            {"type":"user","uuid":"u3","parentUuid":"u2","timestamp":"not a date","message":{"role":"user","content":"Undated"}}
+        """.trimIndent() + "\n")
+        val log = read("claude", session)
+        assertEquals(listOf(chatTime("2026-12-23T14:00:00.250Z"), chatTime("2026-12-23T14:00:05Z"), chatTime("2026-12-23T14:00:05Z"), null), log.items.map { it.at })
+    }
+
+    @Test fun agysDateIsItsCreatedAt() {
+        agy("I1 1 server.go:1451] Starting conversation update stream for $agySession", dated = true) {
+            assertEquals(chatTime("2026-12-20T03:52:32Z"), read("agy", "").items.single().at)
+        }
+    }
+
     private val agySession = "66666666-7777-8888-9999-000000000000"
 
     /** agy's folder with one conversation, whose log, which this process holds open as agy does, has [lines]. */
-    private fun agy(vararg lines: String, held: () -> Unit) {
+    private fun agy(vararg lines: String, dated: Boolean = false, held: () -> Unit) {
         val root = home.newFolder(".gemini", "antigravity-cli")
         val logs = File(root, "brain/$agySession/.system_generated/logs").apply { mkdirs() }
-        File(logs, "transcript_full.jsonl").writeText("""{"type":"USER_INPUT","step_index":0,"content":"<USER_REQUEST>Hello</USER_REQUEST>"}""" + "\n")
+        val date = if (dated) ""","created_at":"2026-12-20T03:52:32Z"""" else ""
+        File(logs, "transcript_full.jsonl").writeText("""{"type":"USER_INPUT","step_index":0$date,"content":"<USER_REQUEST>Hello</USER_REQUEST>"}""" + "\n")
         val log = File(root, "log/cli-20261212_165718.log").apply { parentFile!!.mkdirs() }
         log.writeText(lines.joinToString("") { "$it\n" })
         log.inputStream().use { held() }

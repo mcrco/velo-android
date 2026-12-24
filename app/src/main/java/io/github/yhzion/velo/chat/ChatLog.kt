@@ -3,6 +3,8 @@ package io.github.yhzion.velo.chat
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
 
 /** An agent the chat view can read. [wire]: the core's name for it, which is also that of its icon (`TabMetadata.agent`). */
 enum class ChatAgent(val wire: String, val label: String) {
@@ -14,20 +16,23 @@ enum class ChatAgent(val wire: String, val label: String) {
     }
 }
 
-/** One entry of a conversation, as the chat draws it. [id] is its own in it, the same each time the conversation is read. */
-sealed interface ChatItem { val id: String }
+/**
+ * One entry of a conversation, as the chat draws it. [id] is its own in it, the same each time the conversation is read.
+ * [at]: when the agent filed it, in milliseconds since 1970; null where it files no date.
+ */
+sealed interface ChatItem { val id: String; val at: Long? }
 
 /** What the person said. [images]: how many pictures went with it. */
-data class UserMessage(override val id: String, val text: String, val images: Int) : ChatItem
+data class UserMessage(override val id: String, val text: String, val images: Int, override val at: Long? = null) : ChatItem
 
 /** A reply of the agent: [text] as it wrote it, in Markdown, and [blocks] read from it. */
-data class AgentReply(override val id: String, val text: String, val blocks: List<MdBlock>) : ChatItem
+data class AgentReply(override val id: String, val text: String, val blocks: List<MdBlock>, override val at: Long? = null) : ChatItem
 
-/** The tools the agent used between two messages. */
-data class ToolRun(override val id: String, val calls: List<ToolCall>) : ChatItem
+/** The tools the agent used between two messages; [at] is when the first was called. */
+data class ToolRun(override val id: String, val calls: List<ToolCall>, override val at: Long? = null) : ChatItem
 
 /** A line about the conversation itself, such as "Interrupted". */
-data class ChatNote(override val id: String, val text: String) : ChatItem
+data class ChatNote(override val id: String, val text: String, override val at: Long? = null) : ChatItem
 
 /** One use of a tool. [result] is null until it has come. */
 data class ToolCall(val id: String, val name: String, val input: Map<String, String>, val result: String? = null, val failed: Boolean = false)
@@ -48,8 +53,12 @@ data class ChatLog(
 @Serializable
 private data class ChatLine(
     val t: String = "", val u: String = "", val x: String = "", val session: String = "", val n: String = "",
-    val i: Map<String, String> = emptyMap(), val img: Int = 0, val e: Int = 0, @SerialName("why") val why: String = "",
+    val i: Map<String, String> = emptyMap(), val img: Int = 0, val e: Int = 0, @SerialName("why") val why: String = "", val at: String = "",
 )
+
+/** An ISO 8601 date with its offset, in milliseconds since 1970; null for none or one that cannot be read. */
+internal fun chatTime(iso: String): Long? =
+    if (iso.isEmpty()) null else try { OffsetDateTime.parse(iso).toInstant().toEpochMilli() } catch (_: DateTimeParseException) { null }
 
 /**
  * Builds the [ChatLog] from the reader's lines. Used by one thread. A conversation that starts is kept back until all
@@ -75,11 +84,11 @@ class ChatLogBuilder {
                 session = l.session
             }
             "cut" -> cut = true
-            "user" -> add(UserMessage(id(l.u), l.x, l.img))
-            "text" -> add(AgentReply(id(l.u), l.x, parseMarkdown(l.x)))
-            "note" -> add(ChatNote(id(l.u), l.x))
+            "user" -> add(UserMessage(id(l.u), l.x, l.img, chatTime(l.at)))
+            "text" -> add(AgentReply(id(l.u), l.x, parseMarkdown(l.x), chatTime(l.at)))
+            "note" -> add(ChatNote(id(l.u), l.x, chatTime(l.at)))
             "back" -> back(l.u)
-            "tool" -> call(ToolCall(l.u, l.n, l.i))
+            "tool" -> call(ToolCall(l.u, l.n, l.i), chatTime(l.at))
             "result" -> result(l)
             "ready" -> {
                 ready = true
@@ -133,9 +142,9 @@ class ChatLogBuilder {
         changed = true
     }
 
-    private fun call(c: ToolCall) {
+    private fun call(c: ToolCall, at: Long?) {
         val last = items.lastOrNull()
-        if (last is ToolRun) items[items.lastIndex] = last.copy(calls = last.calls + c) else items += ToolRun(id(c.id), listOf(c))
+        if (last is ToolRun) items[items.lastIndex] = last.copy(calls = last.calls + c, at = last.at ?: at) else items += ToolRun(id(c.id), listOf(c), at)
         open[c.id] = items.lastIndex to (items.last() as ToolRun).calls.lastIndex
         changed = true
     }

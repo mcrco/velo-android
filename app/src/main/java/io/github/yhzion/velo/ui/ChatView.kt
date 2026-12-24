@@ -314,8 +314,11 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
     // A message from here goes to the end, wherever the person was reading.
     val mine = sent.size
     LaunchedEffect(mine) { if (mine > 0) list.scrollToItem(0) }
+    val clock = rememberChatClock()
+    val heads = remember(entries, clock) { chatTimeHeads(entries, clock.zone) }
+    val pull = rememberChatPull()
     // The conversation fades in where "Opening the conversation…" was, and not again as it grows.
-    BoxWithConstraints(modifier.screenIn(0.dp)) {
+    BoxWithConstraints(modifier.screenIn(0.dp).pullsForTimes(pull, animates(motion))) {
         // A line of text is read well up to some 70 letters: on a wide screen the conversation stays in the middle.
         val side = maxOf(space.s20, (maxWidth - ReadingMost) / 2)
         val newest = entries.lastOrNull()?.id
@@ -335,7 +338,14 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
             items(sent.asReversed(), { "sent-${it.at}" }, { "sent" }) {
                 Box(Modifier.chatItem(this, motion)) { Bubble(it.text, it.files.joinToString(", ").ifEmpty { null }, "sent-${it.at}", chat, faint = true) }
             }
-            items(entries.asReversed(), ChatItem::id, { it::class }) { Box(Modifier.chatItem(this, motion)) { Entry(it, chat, live = working && it.id == newest, onLink) } }
+            items(entries.asReversed(), ChatItem::id, { it::class }) { item ->
+                Column(Modifier.chatItem(this, motion)) {
+                    val at = item.at
+                    if (at != null && item.id in heads) TimeHead(clock.head(at))
+                    // The hour stands by a message's first line, inside its bubble's padding for the person's.
+                    Pulled(pull, at?.let(clock::clock), if (item is UserMessage) space.s12 else 0.dp) { Entry(item, chat, live = working && item.id == newest, onLink) }
+                }
+            }
             if (log.cut) item("cut", "note") { Note("Earlier messages are not shown") }
         }
         if (away) GlassIconButton(Icons.Default.KeyboardArrowDown, "Go to the newest message", { scope.launch { list.scrollToItem(0) } },

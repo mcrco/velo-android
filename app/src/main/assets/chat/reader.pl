@@ -12,7 +12,7 @@
 # for IDLE seconds it ends, so that it does not outlive a phone that went away. It only reads files.
 #
 # One JSON object per line, ASCII only (a character is never split, and no control byte of a message
-# reaches a terminal):
+# reaches a terminal). A line read from a record the agent dated has "at", that date as ISO 8601:
 #   {"t":"open","agent","session"}  a conversation starts here; what was shown before it goes
 #   {"t":"cut"}                     earlier messages were left out
 #   {"t":"user","u","x","img"}      the person's message; img: how many pictures it had
@@ -47,7 +47,22 @@ my $in = JSON::PP->new->utf8;
 my $out = JSON::PP->new->ascii;
 $| = 1;
 
-sub say_ { print $out->encode($_[0]), "\n" }
+# When the record being read was written, as the agent filed it; none outside a record.
+my $when;
+my $DATE = qr/\A\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)\z/;
+
+sub say_ {
+    my ($l) = @_;
+    $l->{at} = $when if defined $when;
+    print $out->encode($l), "\n";
+}
+
+# The date of record $o: Claude Code and Codex file it as timestamp, agy as created_at.
+sub dated {
+    my ($o) = @_;
+    my $d = $o->{timestamp} // $o->{created_at};
+    $when = defined $d && !ref $d && $d =~ $DATE ? $d : undef;
+}
 
 sub cut {
     my ($s, $n) = @_;
@@ -196,6 +211,7 @@ sub claude_line {
     # A picture's bytes are not sent, so they are not decoded either.
     $l =~ s/"data":"[A-Za-z0-9+\/=]{256,}"/"data":""/g;
     my $o = eval { $in->decode($l) } or return;
+    dated($o);
     return if $o->{isSidechain} || $o->{isMeta};
     my $u = $o->{uuid} // 's' . $serial++;
     my $type = $o->{type} // '';
@@ -262,6 +278,7 @@ sub claude_user {
 sub agy_line {
     my ($l) = @_;
     my $o = eval { $in->decode($l) } or return;
+    dated($o);
     my $type = $o->{type} // '';
     my $u = 'a' . ($o->{step_index} // 's' . $serial++);
     my $x = $o->{content};
@@ -306,6 +323,7 @@ sub codex_line {
     return unless $l =~ /"type":"(?:user_message|agent_message|item_completed|function_call|function_call_output|custom_tool_call|custom_tool_call_output|turn_aborted|context_compacted|web_search_end)"/;
     $l =~ s/data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]{256,}/data:/g;
     my $o = eval { $in->decode($l) } or return;
+    dated($o);
     my $p = $o->{payload} || {};
     my $t = $p->{type} // '';
     my $u = $p->{call_id} // $p->{id} // 'c' . $serial++;
@@ -355,6 +373,7 @@ sub line_ {
     my ($l) = @_;
     # One record the reader does not understand must not end the conversation.
     eval { $agent eq 'claude' ? claude_line($l) : $agent eq 'agy' ? agy_line($l) : codex_line($l); 1 };
+    $when = undef;
 }
 
 # ---------------------------------------------------------------- following it

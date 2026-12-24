@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.43.0 - 2026-12-23
+
+### Added
+
+- Chat: the time shows over a message that comes after a half-hour pause or on a new day, as in a messaging app. Drag the conversation to the left to see every message's time; it springs back when you let go.
+
 ## 2.42.1 - 2026-12-21
 
 ### Fixed
