@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -146,8 +147,13 @@ internal fun AppUpdateSettings(host: SettingsHost) {
     // The check, the download and the verified APK belong to the open settings, not to this page: folding the screen
     // or leaving Updates and coming back keep a finished download, and GitHub is not asked twice for a channel (H1).
     val pageScope = rememberCoroutineScope()
-    val controller = session?.slot(UpdateSlot) { UpdateController(ctx.applicationContext, host, installed.longVersionCode, session.scope) }
+    val controller = session?.slot(UpdateSlot) { UpdateWork.controller(ctx.applicationContext, host, installed.longVersionCode) }
         ?: remember(ctx, host) { UpdateController(ctx.applicationContext, host, installed.longVersionCode, pageScope) }
+    // While the page shows the download it tells of it itself; one that ends with the page closed is told by a notification.
+    DisposableEffect(controller) {
+        controller.onPage++
+        onDispose { controller.onPage-- }
+    }
     var automatic by remember { mutableStateOf(UpdateSettings.automatic(ctx)) }
     var autoInstall by remember { mutableStateOf(UpdateSettings.autoInstall(ctx)) }
     var mayInstall by remember { mutableStateOf(ctx.packageManager.canRequestPackageInstalls()) }
@@ -275,6 +281,23 @@ private const val MEGABYTE = 1_048_576L
 /** Why the page could not offer the release's APK to install, in words that say what to do about it. */
 internal const val DOWNLOAD_FAILED = "Couldn’t download or verify this APK. Check your connection and use a build signed by the same publisher."
 
+/**
+ * The app's update work beyond one opening of the settings: a download started on the Updates page goes on when the
+ * settings close, and opening them again finds it under way or done, ready to install. Anything else is asked anew.
+ * Main thread.
+ */
+internal object UpdateWork {
+    private val scope = MainScope()
+    private var kept: UpdateController? = null
+
+    fun controller(context: Context, host: SettingsHost, installed: Long): UpdateController {
+        // The app makes a host each time the settings open; a test's own host never meets another's work.
+        fun same(a: SettingsHost) = a === host || a is AppSettingsHost && host is AppSettingsHost
+        kept?.takeIf { it.installed == installed && (it.downloading || it.verified != null) && same(it.madeFor) }?.let { return it }
+        return UpdateController(context, host, installed, scope).also { kept = it }
+    }
+}
+
 /** What the page says when Android took no schedule for the background check, so the update notification stays off (#923). */
 internal const val SCHEDULE_REFUSED = "Android didn’t accept the background check schedule, so notifications stay off. Try again later."
 
@@ -290,7 +313,7 @@ internal class UpdateController(
     context: Context,
     private val host: SettingsHost,
     /** The installed build's version code. */
-    private val installed: Long,
+    internal val installed: Long,
     private val scope: CoroutineScope,
     /** Brings a release's APK to this phone and checks it, telling [progress] the bytes read and the bytes to read. */
     private val fetch: suspend (release: AppRelease, progress: (read: Long, expected: Long) -> Unit) -> File =
@@ -336,6 +359,10 @@ internal class UpdateController(
 
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
+    /** How many Updates pages show this now; with none, a download that ends says so in a notification. */
+    internal var onPage = 0
+    /** The host of the settings that made it: another opening of them asks again, unless a download of its own goes on. */
+    internal val madeFor: SettingsHost get() = host
 
     /** A check or a download is under way: the page's buttons wait for it. */
     val busy: Boolean get() = checking || downloading
@@ -439,6 +466,7 @@ internal class UpdateController(
                 if (downloadJob !== mine) return@launch
                 verified = file
                 notice = UpdateNotice("Verified ${release.tag}. Ready to install.")
+                if (onPage == 0) io.github.yhzion.velo.updates.UpdateNotice.ready(context, release.tag)
             } catch (e: CancellationException) { throw e }
             // A read dropped, by Cancel or by a channel change, can still fail once it ends: that failure is not the page's.
             catch (_: Exception) { if (downloadJob === mine) notice = UpdateNotice(DOWNLOAD_FAILED, failed = true) }

@@ -3,7 +3,14 @@ package io.github.yhzion.velo.chat
 import kotlinx.coroutines.delay
 
 /** A key the chat presses for the person. */
-enum class PromptKey { Up, Down, Enter, Escape, Clear }
+enum class PromptKey {
+    Up, Down, Enter, Escape,
+    /** Ctrl+C: empties the box of a program at rest; it interrupts one at work. */
+    Clear,
+    /** Ctrl+U: removes the box's line up to the cursor, and interrupts nothing. */
+    ClearLine,
+    Backspace,
+}
 
 /** The terminal a menu is in: its text now, and the ways to type into it. */
 interface PromptTerminal {

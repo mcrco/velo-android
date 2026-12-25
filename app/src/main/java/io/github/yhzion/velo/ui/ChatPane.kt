@@ -92,6 +92,12 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
     /** The program's own screen says it works. */
     var working by mutableStateOf(false)
         private set
+    /**
+     * Claude Code holds a message sent while it writes until its turn ends ("Queued"), and gives the ones it holds back
+     * to its box with Up ([editQueued]). False for the other agents.
+     */
+    var queued by mutableStateOf(false)
+        private set
     /** What stands unsent in the box of the program itself: a message sent from here would go on after it. */
     var leftover by mutableStateOf("")
         private set
@@ -186,6 +192,7 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
         }
         prompt = next
         working = next == null && screenWorking(screen)
+        queued = agent == ChatAgent.Claude && QUEUED.containsMatchIn(screen)
         leftover = if (next != null || agent == ChatAgent.Codex) "" else box()
     }
 
@@ -238,6 +245,37 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
         val last = log?.items?.lastOrNull()
         if (last is UserMessage && last.text.trim() == words.trim()) withdrawn = last.id
         sent.removeAll { it.text.trim() == words.trim() }
+        draft.text = if (draft.text.isEmpty()) words else "$words\n${draft.text}"
+    }
+
+    /**
+     * Brings the messages Claude Code holds ([queued]) back here, to be changed and sent again: Up in its empty box puts
+     * them there, and they move to the draft as [takeLeftover] moves words. [text] is the one tapped: when Up brings
+     * anything else, Claude Code had taken it meanwhile and the box only shows an earlier message, which is cleared.
+     */
+    suspend fun editQueued(text: String) {
+        if (!queued || !draft.editable) { problem = "${agent.label} already took that message."; return }
+        if (box().isNotEmpty()) { problem = "Empty the box in the terminal first."; return }
+        press(PromptKey.Up)
+        var words = ""
+        for (i in 0 until 25) {
+            delay(80)
+            words = box()
+            if (words.isNotEmpty()) break
+        }
+        if (words.isEmpty()) { problem = "${agent.label} already took that message."; return }
+        // Ctrl+C would interrupt the turn: Ctrl+U takes a line at a time, and Backspace joins it to the one before.
+        var left = 40
+        while (box().isNotEmpty()) {
+            if (left-- == 0) { problem = "The message is back in the terminal's box."; return }
+            press(PromptKey.ClearLine)
+            delay(60)
+            if (box().isNotEmpty()) press(PromptKey.Backspace)
+            delay(60)
+        }
+        if (text.trim() !in words) { problem = "${agent.label} already took that message."; return }
+        queued = false
+        sent.removeAll { it.text.isNotBlank() && it.text.trim() in words }
         draft.text = if (draft.text.isEmpty()) words else "$words\n${draft.text}"
     }
 
@@ -304,8 +342,10 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
             PromptKey.Enter -> KeyEvent.KEYCODE_ENTER
             PromptKey.Escape -> KeyEvent.KEYCODE_ESCAPE
             PromptKey.Clear -> KeyEvent.KEYCODE_C
+            PromptKey.ClearLine -> KeyEvent.KEYCODE_U
+            PromptKey.Backspace -> KeyEvent.KEYCODE_DEL
         }
-        val meta = if (key == PromptKey.Clear) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
+        val meta = if (key == PromptKey.Clear || key == PromptKey.ClearLine) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
         conn.key(block, code, meta, 0, KeyEvent.ACTION_DOWN)
         conn.key(block, code, meta, 0, KeyEvent.ACTION_UP)
     }
@@ -323,6 +363,8 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
         val PICTURE = Regex("""\.(png|jpe?g|gif|webp)$""", RegexOption.IGNORE_CASE)
         val IMAGE = Regex("""\[Image\s*#\d+]""")
         val HELD = Regex("""\[(Image|Pasted text) #\d+""")
+        /** Claude Code's word under a message it holds, and the hint in its box while it holds one. */
+        val QUEUED = Regex("""Press up to edit queued messages|⎿\s+Queued\b""")
         const val SENT_SHOWN_FOR_MS = 20_000L
     }
 }

@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The app's icon: a soft white speech bubble with a terminal's prompt, over the bright ground of
-    ic_launcher_background. On an adaptive icon's 108 x 108 canvas, inside the middle
-    66 that every mask keeps. The prompt is cut out of the bubble, so the same shape serves Android's themed icons,
-    which take only the outline.
+    The app's icon: a little T-rex peeking out of a pocket, Rex in your pocket. White over the bright ground of
+    ic_launcher_background, on an adaptive icon's 108 x 108 canvas, drawn at four fifths so that all of it stays well inside
+    the middle 66 that every mask keeps. The eye, the nostril, the mouth and the pocket's stitches are cut out, so the
+    same shapes serve Android's themed icons, which take only the outline.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFF7FB" android:fillType="evenOdd"
-        android:pathData="M39 33h30a10 10 0 0 1 10 10v18a10 10 0 0 1 -10 10H53l-11 10a1.6 1.6 0 0 1 -2.7 -1.2V71H39a10 10 0 0 1 -10 -10V43a10 10 0 0 1 10 -10z M43.661 42.132L52.661 50.132A2.5 2.5 0 0 1 52.661 53.868L43.661 61.868A2.5 2.5 0 0 1 40.339 58.132L47.237 52L40.339 45.868A2.5 2.5 0 0 1 43.661 42.132z M56 57.5h11a2.5 2.5 0 0 1 0 5H56a2.5 2.5 0 0 1 0 -5z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.8" android:scaleY="0.8">
+        <!-- The head, its eye and nostril, a fang under the upper jaw, and the lower jaw apart from it. -->
+        <path android:fillColor="#FFFFF7FB" android:fillType="evenOdd"
+            android:pathData="M35 55V38C35 27 43.5 19.5 55 19.5H67C75 19.5 81 24.5 81 31.5V36.5C81 40 78.5 42.5 75 42.5H71.2L69.4 45.6L67.6 42.5H63.5C61.2 42.5 59.5 44.2 59.5 46.5V55Z M53.5 27.6A3.4 3.4 0 1 0 53.5 34.4A3.4 3.4 0 1 0 53.5 27.6Z M75.6 25.6A1.2 1.2 0 1 0 75.6 28A1.2 1.2 0 1 0 75.6 25.6Z M62 47.2H74.5C76.2 47.2 77 48.6 76.4 50C75.9 51.2 74.8 52 73.4 52H62Z" />
+        <!-- The pocket, a little apart from the head, with its row of stitches. -->
+        <path android:fillColor="#FFFFF7FB" android:fillType="evenOdd"
+            android:pathData="M27 57H81V73.5C81 77.5 79 79.8 75 81.6L56.4 88.4C54.8 89 53.2 89 51.6 88.4L33 81.6C29 79.8 27 77.5 27 73.5Z M32 61.4h4.6v1.9h-4.6z M39.8 61.4h4.6v1.9h-4.6z M47.6 61.4h4.6v1.9h-4.6z M55.4 61.4h4.6v1.9h-4.6z M63.2 61.4h4.6v1.9h-4.6z M71 61.4h4.6v1.9h-4.6z" />
+    </group>
 </vector>

@@ -29,6 +29,7 @@ class PromptKeysTest {
                     PromptKey.Down -> mark = (mark + 1).coerceAtMost(options.lastIndex)
                     PromptKey.Enter -> { chosen = options[mark]; open = false }
                     PromptKey.Escape, PromptKey.Clear -> open = false
+                    PromptKey.ClearLine, PromptKey.Backspace -> Unit
                 }
             }
         }

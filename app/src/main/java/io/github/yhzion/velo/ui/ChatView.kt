@@ -67,6 +67,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -347,7 +351,8 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
                 }
             }
             items(sent.asReversed(), { "sent-${it.at}" }, { "sent" }) {
-                Box(Modifier.chatItem(this, motion)) { Bubble(it.text, pictures = 0, files = it.files, id = "sent-${it.at}", chat = chat, faint = true) }
+                Box(Modifier.chatItem(this, motion)) { Bubble(it.text, pictures = 0, files = it.files, id = "sent-${it.at}", chat = chat, faint = true,
+                    onEdit = if (chat.queued && it.text.isNotBlank()) ({ text -> scope.launch { chat.editQueued(text) } }) else null) }
             }
             items(entries.asReversed(), ChatItem::id, { it::class }) { item ->
                 Column(Modifier.chatItem(this, motion)) {
@@ -427,23 +432,28 @@ private val ReadingMost = 680.dp
 private const val BubbleLines = 12
 
 @Composable
-private fun Bubble(text: String, pictures: Int, files: List<String>, id: String, chat: ChatPane, faint: Boolean = false) {
+private fun Bubble(text: String, pictures: Int, files: List<String>, id: String, chat: ChatPane, faint: Boolean = false, onEdit: ((String) -> Unit)? = null) {
     val c = VeloTheme.surface
     val space = VeloTheme.space
     val open = chat.opened[id] == true
     var longer by remember(id) { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().alpha(if (faint) 0.6f else 1f), Alignment.CenterEnd) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         // Light glass is all but the surface's colour: there the bubble is the selected fill, a grey that stands off it.
-        Column(Modifier.fillMaxWidth(0.88f).wrapContentWidth(Alignment.End).clip(rounded(VeloTheme.radii.card)).background(if (VeloTheme.colors.dark) c.glass else c.selected)
-            .padding(horizontal = space.s16, vertical = space.s12).semantics { if (faint) stateDescription = "Sending" }) {
+        Column(Modifier.fillMaxWidth(0.88f).wrapContentWidth(Alignment.End).alpha(if (faint) 0.6f else 1f).clip(rounded(VeloTheme.radii.card))
+            .then(if (onEdit != null) Modifier.clickable(onClickLabel = "Edit", role = Role.Button) { onEdit(text) } else Modifier)
+            .background(if (VeloTheme.colors.dark) c.glass else c.selected)
+            .padding(horizontal = space.s16, vertical = space.s12).semantics { if (faint) stateDescription = if (onEdit != null) "Queued" else "Sending" }) {
             if (pictures > 0 || files.isNotEmpty()) Attached(pictures, files, Modifier.padding(bottom = if (text.isNotEmpty()) space.s8 else 0.dp))
-            if (text.isNotEmpty()) SelectionContainer {
-                Text(text, color = c.onGlass, style = chatBody(), maxLines = if (open) Int.MAX_VALUE else BubbleLines, overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!open) longer = it.hasVisualOverflow })
-            }
+            @Composable fun Words() = Text(text, color = c.onGlass, style = chatBody(), maxLines = if (open) Int.MAX_VALUE else BubbleLines,
+                overflow = TextOverflow.Ellipsis, onTextLayout = { if (!open) longer = it.hasVisualOverflow })
+            // A message that a tap takes back is not one to select words of.
+            if (text.isNotEmpty()) { if (onEdit != null) Words() else SelectionContainer { Words() } }
             if (longer || open) Text(if (open) "Show less" else "Show all", Modifier.clickable(role = Role.Button) { chat.opened[id] = !open }.padding(top = space.s8),
                 color = c.accent, style = VeloTheme.type.caption)
         }
+        // Claude Code holds it until its turn ends: a tap brings it back to the box.
+        if (onEdit != null) Text("Queued · tap to edit", Modifier.padding(top = space.s4, end = space.s4).clearAndSetSemantics { },
+            color = c.secondary, style = VeloTheme.type.caption)
     }
 }
 
@@ -764,36 +774,73 @@ internal fun MessageBox(chat: ChatPane, working: Boolean, focus: FocusRequester,
             Text(file.name, Modifier.padding(start = space.s8).weight(1f, fill = false), color = c.onGlass, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             RowIconButton(Icons.Default.Close, "Remove ${file.name}", { draft.removeAttachment(file) })
         }
-        // The corners are half of one line's height at every size, so one line is a capsule and the disc in it keeps an
-        // even margin; and the box keeps the same one to the screen's corners.
-        Row(Modifier.fillMaxWidth().glassControl(rounded(round)).testTag("chat-box"), verticalAlignment = Alignment.Bottom) {
-            Box {
-                var menu by remember { mutableStateOf(false) }
-                RoundAction(Icons.Default.Add, if (draft.loading) "Loading a file" else "Attach", draft.editable && !draft.loading && prompt == null, "chat-attach", strong = false) { menu = true }
-                VeloMenu(menu, { menu = false }) {
-                    for (item in attachMenu(draft.removable)) MenuItem(item.label, { menu = false; attach(item.action) })
+        // One line is a capsule with the buttons beside it: its corners are half of one line's height at every size, so the
+        // disc in it keeps an even margin, and the box keeps the same one to the screen's corners. Words that need more than
+        // that line take the box's whole width, with the buttons in a row of their own under them, as other chats do. The
+        // field is one and the same in both, so the keyboard stays.
+        val style = chatBody()
+        val measurer = rememberTextMeasurer()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val density = LocalDensity.current
+            val narrow = with(density) { (maxWidth - boxHeight * 2 - space.s8 * 2).roundToPx().coerceAtLeast(1) }
+            val text = draft.text
+            val multi = remember(text, narrow, style) {
+                text.isNotEmpty() && ('\n' in text || measurer.measure(text, style, constraints = Constraints(maxWidth = narrow)).lineCount > 1)
+            }
+            val moves = animates(rememberAnimatorScale())
+            Layout(content = {
+                Box {
+                    var menu by remember { mutableStateOf(false) }
+                    RoundAction(Icons.Default.Add, if (draft.loading) "Loading a file" else "Attach", draft.editable && !draft.loading && prompt == null, "chat-attach", strong = false) { menu = true }
+                    VeloMenu(menu, { menu = false }) {
+                        for (item in attachMenu(draft.removable)) MenuItem(item.label, { menu = false; attach(item.action) })
+                    }
+                }
+                BasicTextField(text, { if (draft.editable) { draft.text = it; chat.problem = null } },
+                    Modifier.testTag("chat-field").focusRequester(focus).onPreviewKeyEvent {
+                        // A hardware keyboard's Enter sends, as in other chats; Shift+Enter breaks the line.
+                        if (it.key != Key.Enter || it.isShiftPressed || it.nativeKeyEvent.flags and android.view.KeyEvent.FLAG_SOFT_KEYBOARD != 0) return@onPreviewKeyEvent false
+                        if (it.type == KeyEventType.KeyDown) send()
+                        true
+                    },
+                    enabled = !blocked, textStyle = style.copy(color = c.text), maxLines = 8, cursorBrush = SolidColor(c.accent)) { field ->
+                    // One line stands in the middle of the buttons beside it; on its own the text has the box's margin.
+                    Box(Modifier.heightIn(min = if (multi) 0.dp else boxHeight)
+                        .padding(start = if (multi) space.s16 else space.s8, end = if (multi) space.s16 else space.s8, top = if (multi) space.s12 else space.s8, bottom = if (multi) 0.dp else space.s8),
+                        Alignment.CenterStart) {
+                        if (text.isEmpty()) Text(when {
+                            blocked -> "Choose an answer first"
+                            typed != null -> "Or write your own answer"
+                            else -> "Message ${chat.agent.label}"
+                        }, color = c.secondary, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        field()
+                    }
+                }
+                if (working && text.isEmpty() && draft.attachments.isEmpty()) RoundAction(Icons.Default.Stop, "Interrupt", true) { feel(Feel.ThresholdOff); scope.launch { chat.interrupt() } }
+                else RoundAction(Icons.Default.ArrowUpward, if (draft.sending) "Sending" else "Send", ready, onClick = ::send)
+            }, modifier = Modifier.fillMaxWidth().glassControl(rounded(if (multi) VeloTheme.radii.card + space.s8 else round))
+                .then(if (moves) Modifier.animateContentSize(tween(180, easing = FastOutSlowInEasing)) else Modifier).testTag("chat-box")) { (add, field, go), constraints ->
+                val width = constraints.maxWidth
+                val a = add.measure(Constraints())
+                val g = go.measure(Constraints())
+                if (!multi) {
+                    val f = field.measure(Constraints(minWidth = 0, maxWidth = (width - a.width - g.width).coerceAtLeast(0)))
+                    val height = maxOf(a.height, f.height, g.height)
+                    layout(width, height) {
+                        a.place(0, height - a.height)
+                        f.place(a.width, height - f.height)
+                        g.place(width - g.width, height - g.height)
+                    }
+                } else {
+                    val f = field.measure(Constraints(minWidth = width, maxWidth = width))
+                    val row = maxOf(a.height, g.height)
+                    layout(width, f.height + row) {
+                        f.place(0, 0)
+                        a.place(0, f.height)
+                        g.place(width - g.width, f.height)
+                    }
                 }
             }
-            BasicTextField(draft.text, { if (draft.editable) { draft.text = it; chat.problem = null } },
-                Modifier.weight(1f).testTag("chat-field").focusRequester(focus).onPreviewKeyEvent {
-                    // A hardware keyboard's Enter sends, as in other chats; Shift+Enter breaks the line.
-                    if (it.key != Key.Enter || it.isShiftPressed || it.nativeKeyEvent.flags and android.view.KeyEvent.FLAG_SOFT_KEYBOARD != 0) return@onPreviewKeyEvent false
-                    if (it.type == KeyEventType.KeyDown) send()
-                    true
-                },
-                enabled = !blocked, textStyle = chatBody().copy(color = c.text), maxLines = 6, cursorBrush = SolidColor(c.accent)) { field ->
-                // One line stands in the middle of the buttons beside it; more of them grow the box upwards.
-                Box(Modifier.heightIn(min = boxHeight).padding(horizontal = space.s8, vertical = space.s8), Alignment.CenterStart) {
-                    if (draft.text.isEmpty()) Text(when {
-                        blocked -> "Choose an answer first"
-                        typed != null -> "Or write your own answer"
-                        else -> "Message ${chat.agent.label}"
-                    }, color = c.secondary, style = chatBody(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    field()
-                }
-            }
-            if (working && draft.text.isEmpty() && draft.attachments.isEmpty()) RoundAction(Icons.Default.Stop, "Interrupt", true) { feel(Feel.ThresholdOff); scope.launch { chat.interrupt() } }
-            else RoundAction(Icons.Default.ArrowUpward, if (draft.sending) "Sending" else "Send", ready, onClick = ::send)
         }
     }
 }

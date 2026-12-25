@@ -4,6 +4,21 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.47.0 - 2026-12-25
+
+### Added
+
+- Chat: a message Claude Code is holding until it finishes ("Queued") says "Queued · tap to edit". Tap it to bring it back to the message box, as pressing Up does in the terminal.
+
+### Changed
+
+- A new app icon: a little T-rex peeking out of a pocket, on the bright gradient.
+- Chat: once your message is longer than one line, it gets the box's full width, with the attach and send buttons in a row under it.
+
+### Fixed
+
+- Updates: a download keeps going when you leave the Updates page or close Settings. Opening Updates again shows it under way or ready to install, and a notification says when it is ready.
+
 ## 2.46.0 - 2026-12-24
 
 ### Changed
