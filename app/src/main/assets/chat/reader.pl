@@ -223,8 +223,13 @@ sub claude_line {
         # A message typed while the agent worked reaches it this way.
         my $a = $o->{attachment} || {};
         return unless ($a->{type} // '') eq 'queued_command' && ($a->{commandMode} // 'prompt') eq 'prompt';
-        my $x = joined($a->{prompt});
-        return claude_user($u, $x, 0);
+        my $prompt = $a->{prompt};
+        return claude_user($u, joined($prompt), 0) unless ref $prompt eq 'ARRAY';
+        # With a picture it is a list like a message's content: the picture is counted, not written out as "[image]".
+        my @parts = grep { ref $_ eq 'HASH' } @$prompt;
+        my $pictures = grep { ($_->{type} // '') eq 'image' } @parts;
+        my $x = join("\n", map { $_->{text} } grep { ($_->{type} // '') eq 'text' && defined $_->{text} } @parts);
+        return claude_user($u, $x, $pictures);
     }
     return if $o->{isCompactSummary};
     my $c = ($o->{message} || {})->{content};

@@ -14,13 +14,33 @@ data class PromptOption(val label: String, val detail: String = "", val checked:
  * [selected] is the row the program's mark stands on; [submit] says there is a row after the options that sends the
  * boxes ticked ([selected] is then `options.size` on it).
  */
-data class ScreenPrompt(val question: String, val context: String, val options: List<PromptOption>, val selected: Int, val submit: Boolean = false) {
+data class ScreenPrompt(
+    val question: String, val context: String, val options: List<PromptOption>, val selected: Int, val submit: Boolean = false,
+    /** The questions of a set asked together (Claude Code's tabs), in order; empty for a lone menu. */
+    val steps: List<PromptStep> = emptyList(),
+    /** On the last page of such a set, what was chosen for each question, by its name; else empty. */
+    val answers: List<Pair<String, String>> = emptyList(),
+) {
     val multiple: Boolean get() = options.any { it.checked != null }
+
+    /** Which of [steps] is asked now: the first not answered yet, or `steps.size` on the page that sends them all. */
+    val step: Int get() = if (answers.isNotEmpty()) steps.size else steps.indexOfFirst { !it.done }.let { if (it < 0) steps.size else it }
 
     /** The same menu, wherever its mark stands and whatever is ticked or typed in it. */
     fun same(other: ScreenPrompt): Boolean = question == other.question && context == other.context && submit == other.submit &&
+        steps == other.steps && answers == other.answers &&
         options.size == other.options.size && options.indices.all { options[it].label == other.options[it].label || options[it].typed || other.options[it].typed }
 }
+
+/** One question of a set asked together: its short [name], and whether it has an answer. */
+data class PromptStep(val name: String, val done: Boolean)
+
+/** The first line of the tabs of a set of questions: "Ask", then each question's name, then "Submit". */
+private val TABS = Regex("""^\s*(?:←\s+)?Ask\s{2,}\S.*$""")
+/** A row of the page that sends a set's answers: a question's name and what was chosen. */
+private val ANSWER = Regex("""^\s*([^:]{1,60}):\s+(\S.*)$""")
+/** The bar Claude Code draws beside a long question. */
+private val QUOTE = Regex("""^(\s*)│ ?""")
 
 private val NUMBERED = Regex("""^\s*(?:([❯›>])\s*)?(\d{1,2})\.\s+(\S.*)$""")
 private val MARKED = Regex("""^(\s*[❯›>]\s+)(\S.*)$""")
@@ -125,8 +145,16 @@ private fun above(lines: List<String>, first: Int, options: List<PromptOption>, 
     val over = ArrayList<String>()
     var i = first - 1
     while (i >= 0 && over.size < CONTEXT_LINES && !RULE.matches(lines[i])) {
-        if (!DASHES.matches(lines[i])) over.add(0, lines[i])
+        if (!DASHES.matches(lines[i])) over.add(0, QUOTE.replace(lines[i], "$1"))
         i--
+    }
+    val steps = tabs(over)
+    if (steps.isNotEmpty()) {
+        // The page that sends them: a row for each question, and no question of its own.
+        val rows = over.filter { it.isNotBlank() }
+        val answers = rows.mapNotNull { r -> ANSWER.matchEntire(r)?.let { it.groupValues[1].trim() to it.groupValues[2].trim() } }
+        if (rows.isNotEmpty() && answers.size == rows.size && answers.all { (name, _) -> steps.any { it.name == name } })
+            return ScreenPrompt("", "", options, selected, submit, steps, answers)
     }
     val asked = over.indexOfLast { it.trimEnd().endsWith("?") || it.contains("? ") }.takeIf { it >= 0 } ?: over.indexOfLast { it.isNotBlank() }
     if (asked < 0) return ScreenPrompt("", "", options, selected, submit)
@@ -137,7 +165,26 @@ private fun above(lines: List<String>, first: Int, options: List<PromptOption>, 
     while (to + 1 < over.size && over[to + 1].isNotBlank()) to++
     val question = over.subList(from, to + 1).joinToString(" ") { it.trim() }
     val context = over.subList(0, from).joinToString("\n").trimIndent().trim('\n').replace(Regex("\n{3,}"), "\n\n")
-    return ScreenPrompt(question, context, options, selected, submit)
+    return ScreenPrompt(question, context, options, selected, submit, steps)
+}
+
+/**
+ * The questions named in the tabs at the top of [over], which are taken out of it; none where it has no tabs. A narrow
+ * terminal breaks the tabs over two lines or three: they end at "Submit". Names are apart by two spaces or more.
+ */
+private fun tabs(over: MutableList<String>): List<PromptStep> {
+    val start = over.indexOfFirst { it.isNotBlank() }
+    if (start < 0 || !TABS.matches(over[start])) return emptyList()
+    var end = start
+    var words = over[start].trim()
+    while (!words.endsWith("Submit") && end + 1 < over.size && end - start < 3 && over[end + 1].isNotBlank()) words += "  " + over[++end].trim()
+    if (!words.endsWith("Submit")) return emptyList()
+    repeat(end - start + 1) { over.removeAt(start) }
+    return words.split(Regex("""\s{2,}""")).map(String::trim).filter { it.isNotEmpty() && it != "←" && it != "→" }
+        .drop(1).dropLast(1).map { t ->
+            val done = t.endsWith("✔") || t.endsWith("✓")
+            PromptStep(t.trimEnd('✔', '✓', ' '), done)
+        }
 }
 
 /** Whether an agent's program says at the bottom of [screen] that it works and can be interrupted. */

@@ -4,6 +4,18 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.46.0 - 2026-12-24
+
+### Changed
+
+- A new app icon: a white terminal bubble on a bright violet, pink and orange gradient, to sit well beside Rex.
+- Chat: when an agent asks several questions at once, the card shows how far along you are and which question this is, and the last page lists your answers above Submit and Cancel. The raw tab line and the bar beside long questions are gone.
+- Chat: pictures in your messages show as tiles, and other files as chips with their names.
+
+### Fixed
+
+- Chat: a picture sent while the agent was working no longer shows as "[image]" with "[Image #1]" left in the text.
+
 ## 2.45.0 - 2026-12-24
 
 ### Changed

@@ -49,6 +49,16 @@ class ReaderTest {
         assertEquals(listOf(chatTime("2026-12-23T14:00:00.250Z"), chatTime("2026-12-23T14:00:05Z"), chatTime("2026-12-23T14:00:05Z"), null), log.items.map { it.at })
     }
 
+    @Test fun aPictureSentWhileTheAgentWorkedIsCountedNotWritten() {
+        val session = "11111111-2222-3333-4444-555555555555"
+        File(home.newFolder(".claude", "projects", "-work"), "$session.jsonl").writeText("""
+            {"type":"attachment","uuid":"a1","attachment":{"type":"queued_command","commandMode":"prompt","prompt":[{"type":"text","text":"[Image #6] look at this"},{"type":"image","source":{"type":"base64","data":""}}]}}
+        """.trimIndent() + "\n")
+        val said = read("claude", session).items.single() as UserMessage
+        assertEquals("look at this", said.text)
+        assertEquals(1, said.images)
+    }
+
     @Test fun agysDateIsItsCreatedAt() {
         agy("I1 1 server.go:1451] Starting conversation update stream for $agySession", dated = true) {
             assertEquals(chatTime("2026-12-20T03:52:32Z"), read("agy", "").items.single().at)

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The app's icon: a speech bubble with a terminal's prompt. On an adaptive icon's 108 x 108 canvas, inside the middle
+    The app's icon: a soft white speech bubble with a terminal's prompt, over the bright ground of
+    ic_launcher_background. On an adaptive icon's 108 x 108 canvas, inside the middle
     66 that every mask keeps. The prompt is cut out of the bubble, so the same shape serves Android's themed icons,
     which take only the outline.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#8AAEFF" android:fillType="evenOdd"
+    <path android:fillColor="#FFFFF7FB" android:fillType="evenOdd"
         android:pathData="M39 33h30a10 10 0 0 1 10 10v18a10 10 0 0 1 -10 10H53l-11 10a1.6 1.6 0 0 1 -2.7 -1.2V71H39a10 10 0 0 1 -10 -10V43a10 10 0 0 1 10 -10z M43.661 42.132L52.661 50.132A2.5 2.5 0 0 1 52.661 53.868L43.661 61.868A2.5 2.5 0 0 1 40.339 58.132L47.237 52L40.339 45.868A2.5 2.5 0 0 1 43.661 42.132z M56 57.5h11a2.5 2.5 0 0 1 0 5H56a2.5 2.5 0 0 1 0 -5z" />
 </vector>

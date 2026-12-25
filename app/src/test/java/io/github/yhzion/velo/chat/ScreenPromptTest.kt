@@ -218,4 +218,69 @@ $rule
         assertNull(screenPrompt("  > 1. a quoted step\n" + "\n".repeat(70) + "Submit\n  esc to cancel"))
         assertNull(screenPrompt("Submit"))
     }
+
+    @Test fun aSetOfQuestionsHasItsTabsAsSteps() {
+        val p = screenPrompt("""
+            |Some reply
+            |$rule
+            |  Ask  Colour ✔   Wild cards   Pet   Submit
+            |  What is your favourite colour?
+            |  ❯ 1. Red
+            |       Red is your favourite colour.
+            |    2. Green
+            |    3. Type something else
+            |  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+        """.trimMargin())!!
+        assertEquals("What is your favourite colour?", p.question)
+        assertEquals("", p.context)
+        assertEquals(listOf(PromptStep("Colour", true), PromptStep("Wild cards", false), PromptStep("Pet", false)), p.steps)
+        assertEquals(1, p.step)
+        assertEquals(listOf("Red", "Green", "Type something else"), p.options.map { it.label })
+    }
+
+    @Test fun tabsBrokenOverTwoLinesAndALongQuestionsBar() {
+        val p = screenPrompt("""
+            |$rule
+            |  Ask  Wild cards ✔   Bombs ✔   Combinations
+            |  Suits   Submit
+            |  │ When you have a completely free weekend ahead of you with no obligations,
+            |  │ no errands to run, and nobody expecting anything from you at all, which of
+            |  │ these two ways of spending that time sounds more appealing to you?
+            |  ❯ 1. Stay home
+            |       A quiet weekend indoors.
+            |    2. Go out
+            |  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+        """.trimMargin())!!
+        assertEquals(listOf("Wild cards", "Bombs", "Combinations", "Suits"), p.steps.map { it.name })
+        assertEquals(2, p.step)
+        assertTrue(p.question, p.question.startsWith("When you have a completely free weekend") && p.question.endsWith("appealing to you?") && "│" !in p.question)
+    }
+
+    @Test fun theLastPageOfASetListsItsAnswers() {
+        val p = screenPrompt("""
+            |$rule
+            |  Ask  Colour ✔   Season ✔   Pet ✔   Submit
+            |  Colour:  Red
+            |  Season:  Summer
+            |  Pet:     Cat
+            |  ❯ 1. Submit answers
+            |    2. Cancel
+            |  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+        """.trimMargin())!!
+        assertEquals(listOf("Colour" to "Red", "Season" to "Summer", "Pet" to "Cat"), p.answers)
+        assertEquals("", p.question)
+        assertEquals(3, p.step)
+        assertEquals(listOf("Submit answers", "Cancel"), p.options.map { it.label })
+    }
+
+    @Test fun aLoneMenuHasNoSteps() {
+        val p = screenPrompt("""
+            |$rule
+            |  Do you want to run this?
+            |  ❯ 1. Yes
+            |    2. No
+            |  esc to cancel
+        """.trimMargin())!!
+        assertEquals(emptyList<PromptStep>(), p.steps)
+    }
 }

@@ -33,6 +33,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
@@ -343,7 +347,7 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
                 }
             }
             items(sent.asReversed(), { "sent-${it.at}" }, { "sent" }) {
-                Box(Modifier.chatItem(this, motion)) { Bubble(it.text, it.files.joinToString(", ").ifEmpty { null }, "sent-${it.at}", chat, faint = true) }
+                Box(Modifier.chatItem(this, motion)) { Bubble(it.text, pictures = 0, files = it.files, id = "sent-${it.at}", chat = chat, faint = true) }
             }
             items(entries.asReversed(), ChatItem::id, { it::class }) { item ->
                 Column(Modifier.chatItem(this, motion)) {
@@ -363,7 +367,7 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
 @Composable
 private fun Entry(item: ChatItem, chat: ChatPane, live: Boolean, onLink: (String, Boolean) -> Unit) {
     when (item) {
-        is UserMessage -> Bubble(item.text, when (item.images) { 0 -> null; 1 -> "1 picture"; else -> "${item.images} pictures" }, item.id, chat)
+        is UserMessage -> Bubble(item.text, pictures = item.images, files = emptyList(), id = item.id, chat = chat)
         is AgentReply -> SelectionContainer { MarkdownText(item.blocks, onLink, Modifier.fillMaxWidth()) }
         is ToolRun -> Tools(item, chat, live, onLink)
         is ChatNote -> Note(item.text)
@@ -423,7 +427,7 @@ private val ReadingMost = 680.dp
 private const val BubbleLines = 12
 
 @Composable
-private fun Bubble(text: String, extra: String?, id: String, chat: ChatPane, faint: Boolean = false) {
+private fun Bubble(text: String, pictures: Int, files: List<String>, id: String, chat: ChatPane, faint: Boolean = false) {
     val c = VeloTheme.surface
     val space = VeloTheme.space
     val open = chat.opened[id] == true
@@ -432,10 +436,7 @@ private fun Bubble(text: String, extra: String?, id: String, chat: ChatPane, fai
         // Light glass is all but the surface's colour: there the bubble is the selected fill, a grey that stands off it.
         Column(Modifier.fillMaxWidth(0.88f).wrapContentWidth(Alignment.End).clip(rounded(VeloTheme.radii.card)).background(if (VeloTheme.colors.dark) c.glass else c.selected)
             .padding(horizontal = space.s16, vertical = space.s12).semantics { if (faint) stateDescription = "Sending" }) {
-            if (extra != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AttachFile, null, Modifier.size(VeloTheme.sizes.statusIcon), tint = c.secondary)
-                Text(extra, Modifier.padding(start = space.s4), color = c.secondary, style = VeloTheme.type.caption)
-            }
+            if (pictures > 0 || files.isNotEmpty()) Attached(pictures, files, Modifier.padding(bottom = if (text.isNotEmpty()) space.s8 else 0.dp))
             if (text.isNotEmpty()) SelectionContainer {
                 Text(text, color = c.onGlass, style = chatBody(), maxLines = if (open) Int.MAX_VALUE else BubbleLines, overflow = TextOverflow.Ellipsis,
                     onTextLayout = { if (!open) longer = it.hasVisualOverflow })
@@ -445,6 +446,49 @@ private fun Bubble(text: String, extra: String?, id: String, chat: ChatPane, fai
         }
     }
 }
+
+/** The most pictures drawn as tiles; the last says how many more there are. */
+private const val PictureTiles = 4
+
+/** A picture's file, by its name. */
+private val PictureFile = Regex("""(?i)\.(png|jpe?g|gif|webp|heic|heif|bmp)$""")
+
+/**
+ * What went with a message of the person: a tile for each picture, and a chip with the name of each other file. The
+ * picture itself is not sent to the phone, so its tile only says that it is one.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Attached(pictures: Int, files: List<String>, modifier: Modifier) {
+    val c = VeloTheme.surface
+    val space = VeloTheme.space
+    val tile = rounded(VeloTheme.radii.group)
+    // A shade off the bubble, whichever the theme.
+    val fill = c.text.copy(alpha = if (VeloTheme.colors.dark) 0.08f else 0.06f)
+    val named = files.filterNot { PictureFile.containsMatchIn(it) }
+    val tiles = pictures + files.count { PictureFile.containsMatchIn(it) }
+    val said = listOfNotNull(
+        when (tiles) { 0 -> null; 1 -> "1 picture"; else -> "$tiles pictures" },
+        named.joinToString(", ").ifEmpty { null },
+    ).joinToString(", ")
+    FlowRow(modifier.clearAndSetSemantics { contentDescription = "Attached: $said" }, Arrangement.spacedBy(space.s8, Alignment.End), Arrangement.spacedBy(space.s8)) {
+        val shown = minOf(tiles, PictureTiles)
+        for (n in 0 until shown) {
+            val more = tiles - shown
+            Box(Modifier.size(PictureTile).clip(tile).background(fill), Alignment.Center) {
+                if (n == shown - 1 && more > 0) Text("+${more + 1}", color = c.secondary, style = VeloTheme.type.bodyStrong)
+                else Icon(Icons.Outlined.Image, null, Modifier.size(22.dp), tint = c.secondary)
+            }
+        }
+        for (name in named) Row(Modifier.heightIn(min = 36.dp).clip(tile).background(fill).padding(horizontal = space.s12), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, null, Modifier.size(VeloTheme.sizes.statusIcon), tint = c.secondary)
+            Text(name, Modifier.padding(start = space.s8).widthIn(max = 180.dp), color = c.onGlass, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The side of a picture's tile. */
+private val PictureTile = 52.dp
 
 @Composable
 private fun Note(text: String) {
@@ -580,11 +624,17 @@ private fun PromptCard(prompt: ScreenPrompt, answering: Boolean, onTerminal: () 
     Column(Modifier.fillMaxWidth().padding(horizontal = space.s12).padding(top = space.s8).clip(shape).background(VeloTheme.colors.raised)
         .semantics { liveRegion = LiveRegionMode.Polite }.testTag("chat-prompt")) {
         Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(space.s12), verticalArrangement = Arrangement.spacedBy(space.s8)) {
+            if (prompt.steps.isNotEmpty()) Steps(prompt)
             if (prompt.context.isNotEmpty()) Box(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
                 Text(prompt.context, color = c.secondary, style = chatMono())
             }
             if (prompt.question.isNotEmpty()) Text(prompt.question, color = c.text, style = VeloTheme.type.bodyStrong)
-            for ((i, option) in prompt.options.withIndex()) {
+            if (prompt.answers.isNotEmpty()) {
+                Answers(prompt.answers)
+                // The page that sends a set: its first choice sends, the others are plain.
+                for ((i, option) in prompt.options.withIndex()) VeloButton(option.label, { onChoose(i) }, Modifier.fillMaxWidth(),
+                    if (i == 0) ButtonKind.Primary else ButtonKind.Secondary, enabled = !answering)
+            } else for ((i, option) in prompt.options.withIndex()) {
                 // One that takes words is answered from the message box.
                 if (option.typed) continue
                 Row(Modifier.fillMaxWidth().glass(rounded(VeloTheme.radii.group)).clickable(enabled = !answering, role = if (option.checked != null) Role.Checkbox else Role.Button) { onChoose(i) }
@@ -599,6 +649,44 @@ private fun PromptCard(prompt: ScreenPrompt, answering: Boolean, onTerminal: () 
             }
             if (prompt.submit) VeloButton("Submit", { onChoose(prompt.options.size) }, Modifier.fillMaxWidth(), ButtonKind.Primary, enabled = !answering && prompt.options.any { it.checked == true })
             Text("Answer in the terminal", Modifier.clickable(role = Role.Button, onClick = onTerminal).padding(vertical = space.s8), color = c.accent, style = VeloTheme.type.caption)
+        }
+    }
+}
+
+/**
+ * Where a set of questions asked together stands: a segment for each, filled once answered, and the name of the one
+ * asked now with its place among them.
+ */
+@Composable
+private fun Steps(prompt: ScreenPrompt) {
+    val c = VeloTheme.surface
+    val steps = prompt.steps
+    val now = prompt.step
+    Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(VeloTheme.space.s8)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((i, step) in steps.withIndex()) Box(Modifier.weight(1f).height(3.dp).clip(Capsule).background(when {
+                step.done -> c.accent
+                i == now -> c.text.copy(alpha = 0.45f)
+                else -> c.text.copy(alpha = 0.12f)
+            }))
+        }
+        Text(buildAnnotatedString {
+            val name = steps.getOrNull(now)?.name
+            withStyle(SpanStyle(color = c.text)) { append(name ?: "Review your answers") }
+            withStyle(SpanStyle(color = c.secondary)) { append(if (name != null) "  ·  ${now + 1} of ${steps.size}" else "  ·  ${steps.count { it.done }} of ${steps.size} answered") }
+        }, style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** What was chosen for each question of a set, before it is sent. */
+@Composable
+private fun Answers(answers: List<Pair<String, String>>) {
+    val c = VeloTheme.surface
+    Column(Modifier.fillMaxWidth().clip(rounded(VeloTheme.radii.group)).background(c.text.copy(alpha = 0.05f)).padding(VeloTheme.space.s12),
+        verticalArrangement = Arrangement.spacedBy(VeloTheme.space.s8)) {
+        for ((name, value) in answers) Row(Modifier.semantics(mergeDescendants = true) {}) {
+            Text(name, Modifier.fillMaxWidth(0.38f).padding(end = VeloTheme.space.s8), color = c.secondary, style = VeloTheme.type.caption)
+            Text(value, Modifier.weight(1f), color = c.text, style = VeloTheme.type.body)
         }
     }
 }
