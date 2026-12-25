@@ -593,7 +593,7 @@ class ReadOnceTest {
         assertEquals(null, stateOf("tab-tile-watch"))
     }
 
-    /** A working row with a progress pie (#250): the row's words say the percent (#251), and the working dots give way to the pie. */
+    /** A working row with a progress pie (#250): the row's words say the percent (#251), and the working ring give way to the pie. */
     @Test fun aWorkingRowWithProgressSaysThePercentOnceAndDropsTheDots() {
         show { VeloTheme(UiSize.Medium) { ProgressSidebar() } }
         compose.waitForIdle()
@@ -605,7 +605,7 @@ class ReadOnceTest {
         compose.onNodeWithTag("tab-tile-index-pie", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("tab-tile-index-logo", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("tab-working-index", useUnmergedTree = true).assertDoesNotExist()
-        // Without a progress, the logo and the dots stay.
+        // Without a progress, the logo and the ring stay.
         compose.onNodeWithTag("tab-tile-plain-logo", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("tab-working-plain", useUnmergedTree = true).assertExists()
         assertEquals(null, stateOf("tab-tile-plain"))

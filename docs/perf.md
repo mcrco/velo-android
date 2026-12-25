@@ -438,6 +438,15 @@ its process-wide total alone cannot tell which surface was redrawn. In screensho
 moved through all three positions. All five visible layers used `DEVICE` composition. A software
 canvas kept the window still too, but the dots layer used `CLIENT` composition on this phone.
 
+### 2026-12-25: the working mark is a ring, read thirty times a second
+
+The dots gave way to a thin ring a quarter of which is lit and turns (`ui/TabMarks.kt`,
+`WorkingSpinner`, `drawWorkingRing`). Read every 66 ms, the lit part would jump 28° at a time, so
+its turn is read from the same timer every 33 ms. The live caption still draws it on its own small
+surface, so the window is not drawn again; rows and cards draw it in the window, which the "30 ms,
+timer" row of the first table above is the nearest measure of. This rate was not measured again on
+a phone.
+
 
 ## Key press feel
 

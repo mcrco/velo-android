@@ -125,21 +125,24 @@ class PaneCaptionTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun theSurfacePaintsTheBackdropBetweenDotsAndMovesTheLight() {
+    fun theSurfacePaintsTheBackdropInsideTheRingAndTurnsItsLitPart() {
         val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // The dots are 8 px across with 4 between. The light on the first dot, then on the third, then on the last.
-        for ((phase, lit) in listOf(0f to (4 to 4), 2f to (28 to 4), 4f to (28 to 28))) {
-            drawCaptionSpinner(canvas, paint, Color.WHITE, Color.BLUE, phase)
+        // The ring's line runs 14 px from the middle. Its lit part is centred at about half past one, then, half a turn on, at half past seven.
+        val upperRight = 26 to 6
+        val lowerLeft = 5 to 25
+        for ((turn, lit, faint) in listOf(Triple(0f, upperRight, lowerLeft), Triple(180f, lowerLeft, upperRight))) {
+            drawCaptionSpinner(canvas, paint, Color.WHITE, Color.BLUE, turn)
             assertEquals(Color.WHITE, image.getPixel(lit.first, lit.second))
-            assertEquals("the middle stays faint", 51.0, Color.red(image.getPixel(16, 16)).toDouble(), 1.0) // White at 20% over opaque blue.
-            for (gap in listOf(10, 22)) assertEquals(Color.BLUE, image.getPixel(gap, 4))
+            assertEquals("the rest stays faint", 51.0, Color.red(image.getPixel(faint.first, faint.second)).toDouble(), 2.0) // White at 20% over opaque blue.
+            assertEquals("the middle is the backdrop", Color.BLUE, image.getPixel(16, 16))
+            assertEquals("and so are the corners", Color.BLUE, image.getPixel(1, 1))
         }
     }
 
     @Test fun aWorkingTabsProgressIsAPieAndItsPercentIsSaidWithTheTitle() {
-        // The caption under the panes draws the pie as the sidebar row does, without the dots (#251).
+        // The caption under the panes draws the pie as the sidebar row does, without the ring (#251).
         val tab = TabInfo("w", label = "build", program = "claude", activity = "working", block = "b1", progress = 30)
         val row = sessionGroups(UiState(status = "connected", sessions = listOf(SessionInfo("s", tabs = listOf(tab)))), false, emptySet(), false, "")
             .single().rows.single()

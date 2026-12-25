@@ -73,7 +73,7 @@ class SidebarRowNameTest {
 
     /**
      * A working row of Activity with a progress pie and its program's words (#279): the percent is said with the session
-     * (#251). Each tab has a pie, so no row has working dots, which never rest. With its capsule the row is tall enough
+     * (#251). Each tab has a pie, so no row has working ring, which never rests. With its capsule the row is tall enough
      * that the list's edge cuts it here, and Compose keeps all a merging node cut by its scrolling parent's edge holds, covered
      * or not (#287): the row kept its words before #279 too. [aFinishedActivityRowHalfUnderTheFilterFieldKeepsItsWords]
      * is the one that lost them.
@@ -220,7 +220,7 @@ class SidebarRowNameTest {
 
     /**
      * One remote whose one session has [count] tabs, each in Activity's group [state] says for its number, its program's
-     * words and, working, a progress pie, so that no row has working dots, which never rest.
+     * words and, working, a progress pie, so that no row has working ring, which never rests.
      */
     private fun activityHost(count: Int, state: (Int) -> String): SidebarHost {
         val tabs = (1..count).map { n ->

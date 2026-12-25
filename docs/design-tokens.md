@@ -146,7 +146,7 @@ The app requests light system-bar icons in Dark and dark ones in Light, overlay 
 | `glassSelected` | The cell of a glass capsule that is selected or switched on. | `#9A9A9A` | derived: the disc a step lighter, the step of chrome's selected cell |
 | `selected` | The pill behind the selected row. | `#131313` | derived: the pill of the sidebar on black (L06) |
 | `divider` | A hairline between rows or groups. | `#2B2C30` | derived: the sidebar's |
-| `accent` | "This one is active": a switched-on toggle, an armed key, the working mark, a link. | `#63A2F6` | MB2 activity dot |
+| `accent` | "This one is active": a switched-on toggle, an armed key, a link. | `#63A2F6` | MB2 activity dot |
 | `onAccent` | Text and glyphs on an [accent] fill. | `#000000` | derived: the surface under the accent |
 | `ok` | Connected, running, finished. | `#30D158` | derived: the iOS system green of the dark appearance |
 | `warning` | Connecting, starting, waiting for the user. | `#FF9F0A` | derived: the iOS system orange of the dark appearance |
@@ -170,7 +170,7 @@ The app requests light system-bar icons in Dark and dark ones in Light, overlay 
 | `glassSelected` | The cell of a glass capsule that is selected or switched on. Not the Activity eye's: its cell is `accent` while Activity is on. | `#3A3D44` | derived: chrome's selected cell (D12 tab capsule) | `#383838` | derived: Dark's step from glass to its selected cell |
 | `selected` | The pill behind the selected row. | `#191A1F` | D12 selected row pill | `#131313` | L06 selected row pill |
 | `divider` | A hairline between rows or groups. | `#2B2C30` | derived: the list card of MB2, the next step above the surface | `#2B2C30` | derived: Dark's |
-| `accent` | "This one is active": a switched-on toggle, an armed key, the working mark, a link, the Activity eye's cell while Activity is on. | `#63A2F6` | MB2 activity dot (D12 reads #5C9EF3) | `#72ACFA` | L06 dot on the eye |
+| `accent` | "This one is active": a switched-on toggle, an armed key, a link, the Activity eye's cell while Activity is on. | `#63A2F6` | MB2 activity dot (D12 reads #5C9EF3) | `#72ACFA` | L06 dot on the eye |
 | `onAccent` | Text and glyphs on an [accent] fill. | `#0B0C11` | derived: the surface | `#000000` | derived: the surface |
 | `ok` | Connected, running, finished. | `#30D158` | derived: the iOS system green of the dark appearance | `#30D158` | derived: the iOS system green of the dark appearance |
 | `warning` | Connecting, starting, waiting for the user. | `#FF9F0A` | derived: the iOS system orange of the dark appearance | `#FF9F0A` | derived: the iOS system orange of the dark appearance |
@@ -194,7 +194,7 @@ The app requests light system-bar icons in Dark and dark ones in Light, overlay 
 | `glassSelected` | The cell of a glass capsule that is selected or switched on. | `#3A3D44` | D12 tab capsule, selected cell | `#D4D2D3` | L01 tab capsule, selected cell |
 | `selected` | The pill behind the selected row. | `#1D1E23` | derived: the sidebar's pill step (#0B0C11 to #191A1F) on this surface | `#E5E5E5` | derived: halfway from glass to its selected cell |
 | `divider` | A hairline between rows or groups. | `#2B2C30` | derived: the sidebar's | `#C7C7CA` | L06 layout thumbnail, the cell that is not selected |
-| `accent` | "This one is active": a switched-on toggle, an armed key, the working mark, a link. | `#7FA6F5` | CM layout thumbnail, selected cell | `#336FB1` | L06 layout thumbnail, selected cell |
+| `accent` | "This one is active": a switched-on toggle, an armed key, a link. | `#7FA6F5` | CM layout thumbnail, selected cell | `#336FB1` | L06 layout thumbnail, selected cell |
 | `onAccent` | Text and glyphs on an [accent] fill. | `#0B0C11` | derived: the darkest surface | `#FFFFFF` | derived |
 | `ok` | Connected, running, finished. | `#30D158` | derived: the iOS system green of the dark appearance | `#248A3D` | derived: the iOS system green of the light appearance, darker variant |
 | `warning` | Connecting, starting, waiting for the user. | `#FF9F0A` | derived: the iOS system orange of the dark appearance | `#C93400` | derived: the iOS system orange, darker variant |
@@ -218,7 +218,7 @@ The app requests light system-bar icons in Dark and dark ones in Light, overlay 
 | `glassSelected` | The cell of a glass capsule that is selected or switched on. | `#4A4D5C` | AK close disc, the lighter control on the sheet | `#C2C3C8` | derived: chrome's step from glass to its selected cell |
 | `selected` | The pill behind the selected row. | `#4A4E59` | derived: lighter than the material over any backdrop | `#CACBCE` | derived: darker than the material over any backdrop |
 | `divider` | A hairline between rows or groups. | `#444854` | AK hairline between rows | `#C6C6C8` | derived: chrome's divider on this surface |
-| `accent` | "This one is active": a switched-on toggle, an armed key, the working mark, a link. | `#7FA6F5` | CM, as chrome | `#336FB1` | L06, as chrome |
+| `accent` | "This one is active": a switched-on toggle, an armed key, a link. | `#7FA6F5` | CM, as chrome | `#336FB1` | L06, as chrome |
 | `onAccent` | Text and glyphs on an [accent] fill. | `#0B0C11` | derived | `#FFFFFF` | derived |
 | `ok` | Connected, running, finished. | `#30D158` | derived: the iOS system green of the dark appearance | `#1E7B34` | derived: chrome's green darkened to 3 on a selected row |
 | `warning` | Connecting, starting, waiting for the user. | `#FF9F0A` | derived: the iOS system orange of the dark appearance | `#C93400` | derived: chrome's |
@@ -904,7 +904,7 @@ shows is a pure function of its report (`ui/TabTiles.kt`, `TabTilesTest`): the b
 the report names, else of the program (`tabTile`); the brands of its layers, from the other panes' programs
 (`TabRow.others`, known in the selected session, whose panes the core follows); the dot of a report not yet seen (`tileDot`:
 a finish blue, a failure red, a program waiting for the user orange); and, at the row's end, what
-the program does now (`rowMark`: three dots while it works, an orange dot while it waits).
+the program does now (`rowMark`: a thin ring that turns, in the secondary grey, while it works, an orange dot while it waits).
 
 ### Fields (`ui/theme/Fields.kt`)
 

@@ -98,7 +98,7 @@ internal fun progressSaid(tile: TabTileLook, words: String?, at: PercentAt): Str
     }.joinToString(" · ")
 }
 
-/** The mark at the end of a row whose [tile] is drawn: a tile with a progress pie already shows the work, so no dots (#250). */
+/** The mark at the end of a row whose [tile] is drawn: a tile with a progress pie already shows the work, so no ring (#250). */
 internal fun rowMark(indicator: TabIndicator?, tile: TabTileLook): RowMark? =
     rowMark(indicator).takeUnless { it == RowMark.Working && tile.progress != null }
 

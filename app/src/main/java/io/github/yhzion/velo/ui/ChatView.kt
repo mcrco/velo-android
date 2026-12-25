@@ -57,8 +57,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.SolidColor
@@ -283,7 +281,7 @@ private fun Header(
     val c = VeloTheme.surface
     val space = VeloTheme.space
     Row(Modifier.fillMaxWidth().heightIn(min = VeloTheme.sizes.row).padding(start = space.s16, end = space.s4), verticalAlignment = Alignment.CenterVertically) {
-        TabTile(agent.brand, contentDescription = agent.label)
+        TabTile(agent.brand, contentDescription = agent.label, centred = true)
         Spacer(Modifier.width(space.s12))
         Column(Modifier.weight(1f)) {
             Text(heading.title.ifEmpty { agent.label }, Modifier.semantics { heading() }, color = c.text, style = VeloTheme.type.bodyStrong, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -557,23 +555,16 @@ private fun ThinkingDot(color: Color, moves: Boolean) {
     }
 }
 
-/** A tool at work: a thin ring, and a quarter of it going round. Still when nothing [moves]. */
+/** A tool at work: the working ring of a tab's row ([drawWorkingRing]), a little inside the mark's box. Still when nothing [moves]. */
 @Composable
 private fun RunningRing(color: Color, moves: Boolean) {
     val turn = if (moves) rememberInfiniteTransition(label = "running").animateFloat(0f, 360f,
         infiniteRepeatable(tween(RingTurnMs, easing = LinearEasing)), label = "turn") else null
-    Canvas(Modifier.fillMaxSize()) {
-        val stroke = size.minDimension * 0.11f
-        val side = size.minDimension * 0.84f - stroke
-        val corner = Offset((size.width - side) / 2, (size.height - side) / 2)
-        drawArc(color.copy(alpha = 0.2f), 0f, 360f, false, corner, Size(side, side), style = Stroke(stroke))
-        drawArc(color, (turn?.value ?: 0f) - 90f, 96f, false, corner, Size(side, side), style = Stroke(stroke, cap = StrokeCap.Round))
-    }
+    Canvas(Modifier.fillMaxSize().padding(VeloTheme.medium(1.dp))) { drawWorkingRing(color, turn?.value ?: 0f) }
 }
 
-/** A breath in or out, and a turn of the ring. */
+/** A breath in or out. */
 private const val BreathMs = 1100
-private const val RingTurnMs = 850
 
 /** A band of [light] goes over the words from their start to their end, again and again. Only the drawing changes with it. */
 @Composable

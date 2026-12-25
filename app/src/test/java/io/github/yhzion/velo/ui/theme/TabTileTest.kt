@@ -43,6 +43,22 @@ class TabTileTest {
         }
     }
 
+    @Test fun aRowLiftsTheTileByHalfTheRoomAboveWhatItDraws() {
+        // A 30 tile in its 41 box: one pane leaves all 11 above the face empty, so the row lifts the box 5.5 and the face
+        // is in the middle. Each pane more fills a step of that room; four panes fill it but for the rounding.
+        assertEquals(5.5f, tileLift(1, 30f), 0.001f)
+        assertEquals((11f - 3.45f) / 2, tileLift(2, 30f), 0.001f)
+        assertEquals((11f - 3 * 3.45f) / 2, tileLift(4, 30f), 0.001f)
+        assertEquals(tileLift(4, 30f), tileLift(9, 30f), 0f)
+        for (size in listOf(16f, 18f, 30f, 44f)) for (panes in 1..6) {
+            // What is drawn, from the farthest layer's top to the face's bottom, is in the middle of the lifted box.
+            val top = tileBackLayers(panes, size).firstOrNull()?.let { tileLayerRect(it, size).top } ?: tileFaceBounds(size).top
+            val lift = tileLift(panes, size)
+            assertTrue("$size $panes", lift >= 0f)
+            assertEquals("$size $panes", tileBox(size) / 2, (top + tileBox(size)) / 2 - lift, 0.001f)
+        }
+    }
+
     @Test fun layersBehindStandAboveSmallerAndDarker() {
         assertEquals(emptyList<TileLayer>(), tileBackLayers(1, 30f))
         val layers = tileBackLayers(6, 30f)

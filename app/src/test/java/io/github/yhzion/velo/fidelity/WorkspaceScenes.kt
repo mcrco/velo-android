@@ -642,7 +642,7 @@ internal fun RowCasesSidebar() {
 }
 
 /**
- * Two working tabs of one remote (#250): one whose program reports 30% shows the pie and no working dots, the other
+ * Two working tabs of one remote (#250): one whose program reports 30% shows the pie and no working ring, the other
  * reports none and keeps its logo and dots.
  */
 @Composable

@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A tab whose pane beside its lead pane works (#790), as a screen reader gets it: its row says the work once, in its
- * second line, with the working dots or the progress pie beside it, and Activity lists it under Working with the words
+ * second line, with the working ring or the progress pie beside it, and Activity lists it under Working with the words
  * of the pane that works. Each reads the AccessibilityNodeInfo tree a service gets ([Speech]).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -71,7 +71,7 @@ class SidebarAnyPaneSpeechTest {
     /** Shows the scene [scene], built as the first composition runs, as a fidelity scene's is: its report's age counts from there. */
     private fun show(scene: () -> UiState, activity: Boolean) {
         val read = ActivityReadState()
-        // The working dots and a running capsule never rest: the clock moves only when the test moves it.
+        // The working ring and a running capsule never rest: the clock moves only when the test moves it.
         compose.mainClock.autoAdvance = false
         compose.setContent {
             val ui = remember { scene() }

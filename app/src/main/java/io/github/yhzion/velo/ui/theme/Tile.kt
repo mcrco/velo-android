@@ -165,6 +165,13 @@ fun tileFaceBounds(size: Float): Rect {
     return Rect(0f, top, size, top + size)
 }
 
+/**
+ * How far a row lifts the tile's box so that what a tab of [panes] panes draws, the face and the layers above it,
+ * stands in the middle of the box's height beside the row's text: half the room the box keeps above them. A tile of
+ * one pane has all of that room empty, and its face stood that much low in its row.
+ */
+fun tileLift(panes: Int, size: Float): Float = (tileBox(size) - size - (tileLayers(panes) - 1) * tileStep(size)) / 2
+
 /** A layer behind the face. [number] is the board's name for it: 2 is just behind the face, 4 the farthest. */
 data class TileLayer(val number: Int, val dy: Float, val scale: Float, val alpha: Float, val brightness: Float)
 
@@ -288,7 +295,8 @@ private const val ToolLayerTint = 0.55f
  * [tileBox] of it, the face at its lower left. [dot] puts a state dot at the face's upper right;
  * from five panes the pane count sits at its lower right. Both are ringed in [ring], the colour
  * of the row behind the tile. [byFace] lays the tile out by [tileFaceBounds] instead of its box,
- * so a row centres the face and the next item starts after it; the rest of the box draws outside.
+ * so a row centres the face and the next item starts after it; the rest of the box draws outside. [centred] keeps the
+ * box and lifts it by [tileLift], for a row that centres the tile beside two lines of text: the text stays where it is.
  *
  * [progress] (0 to 100) puts a progress pie on a plain glass face in place of the logo ([tilePie], #250).
  *
@@ -307,7 +315,7 @@ fun TabTile(
     brand: TileBrand, modifier: Modifier = Modifier, panes: Int = 1, behind: List<TileBrand> = emptyList(), size: Dp = VeloTheme.sizes.tabTile,
     dot: TileDot? = null, ring: Color = VeloTheme.surface.surface, tag: String? = null,
     contentDescription: String? = tileLabel(brand, panes), stateDescription: String? = null, byFace: Boolean = false,
-    stop: Boolean = false, progress: Int? = null,
+    stop: Boolean = false, progress: Int? = null, centred: Boolean = false,
 ) {
     val colors = VeloTheme.colors.sheet
     // One board unit at this size, and the face in board units: the rules are in those.
@@ -332,8 +340,9 @@ fun TabTile(
         val face = size.roundToPx()
         layout(u(tileFaceBounds(s).right).roundToPx(), face) { box.placeRelative(0, face - box.height) }
     }
+    val lifted = if (centred) Modifier.offset(y = -u(tileLift(panes, s))) else Modifier
     Box(
-        modifier.then(laidOut).size(u(tileBox(s))).tagged("")
+        modifier.then(lifted).then(laidOut).size(u(tileBox(s))).tagged("")
             .then(if (contentDescription != null) Modifier.semantics(mergeDescendants = stop) {
                 this.contentDescription = contentDescription
                 role = Role.Image

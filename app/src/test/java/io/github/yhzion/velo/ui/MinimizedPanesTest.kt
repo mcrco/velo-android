@@ -157,7 +157,7 @@ class MinimizedPanesTest {
         absent("-offline")
         assertEquals("Show Review #460, Claude Code", desc())
 
-        // 2. Working (no progress) -> working dots appear.
+        // 2. Working (no progress) -> the working ring appears.
         pair = tabState(initialBlocks + (claudeBlock to baseClaude.copy(activity = "working")), listOf(listOf(claudeBlock)))
         readState.update(claudeAddr, mapOf("turn" to SeenReport("working", t1, agent = "claude")))
         settle()
@@ -167,7 +167,7 @@ class MinimizedPanesTest {
         absent("-tile-badge")
         assertEquals("Show Review #460, Claude Code, Working", desc())
 
-        // 3. Working with progress (45%) -> pie replaces logo and working dots.
+        // 3. Working with progress (45%) -> pie replaces logo and working ring.
         pair = tabState(initialBlocks + (claudeBlock to baseClaude.copy(activity = "working", progress = 45)), listOf(listOf(claudeBlock)))
         settle()
         exists("-tile-pie")

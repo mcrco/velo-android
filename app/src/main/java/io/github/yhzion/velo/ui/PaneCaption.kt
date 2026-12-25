@@ -64,7 +64,7 @@ internal fun PaneCaption(
         drawnTitle = titled(row?.title),
         // The board's name for the caption's tile, which the fidelity tool pairs with the boards' elements.
         tileTag = "caption-tab-tile",
-        dotsBackdrop = VeloTheme.colors.backdrop.surface,
+        spinnerBackdrop = VeloTheme.colors.backdrop.surface,
         trailing = zoom?.let { map ->
             {
                 val unit = VeloTheme.medium(1.dp)
@@ -97,7 +97,7 @@ private const val MinimapHeight = 30f
 internal fun TabCaption(
     tile: TabTileLook?, activity: TabActivity?, title: String, color: Color, style: TextStyle, tag: String,
     modifier: Modifier = Modifier, fill: Boolean = true, tileTag: String = "$tag-tile",
-    dotsBackdrop: Color? = null, drawnTitle: String = title,
+    spinnerBackdrop: Color? = null, drawnTitle: String = title,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     // One board unit beside this text: the caption type's, or more for a larger name.
@@ -111,7 +111,7 @@ internal fun TabCaption(
             TabTile(tile.brand, panes = tile.panes, behind = tile.behind, size = unit * CaptionTile, dot = tile.dot,
                 ring = VeloTheme.surface.surface, tag = tileTag, byFace = true, stop = true,
                 contentDescription = tabTileDescription(tile, activity?.icon),
-                // With the pie, the working dots and their words give way: the tile says the program works.
+                // With the pie, the working ring and its words give way: the tile says the program works.
                 stateDescription = activity?.badge?.unreadDescription()
                     ?: activity?.indicator?.description?.takeIf { tile.progress != null },
                 progress = tile.progress)
@@ -128,7 +128,7 @@ internal fun TabCaption(
             unit = unit,
             tag = tag,
             scale = scale,
-            dotsBackdrop = dotsBackdrop,
+            spinnerBackdrop = spinnerBackdrop,
         )
         trailing?.invoke(this)
     }

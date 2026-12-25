@@ -137,14 +137,7 @@ class TabMarksTest {
     }
 
     @Test
-    fun theSpinnersLightGoesRoundItsEdgeAndOnlyDuringConnectedActivity() {
-        for ((step, index) in listOf(0, 1, 2, 5, 8, 7, 6, 3).withIndex()) {
-            assertEquals(1f, spinnerDotAlpha(step.toFloat(), index), .0001f)
-            assertTrue("the light leaves it", spinnerDotAlpha(step + 1f, index) in 0.8f..0.9f)
-            assertEquals("and is far", .2f, spinnerDotAlpha((step + 6f) % SpinnerSteps, index), .0001f)
-            assertEquals(.2f, spinnerDotAlpha(step.toFloat(), 4), .0001f)
-        }
-        assertEquals("round without a jump", spinnerDotAlpha(0f, 0), spinnerDotAlpha(7.9999f, 0), .001f)
+    fun aTabsMarkMovesOnlyDuringConnectedActivity() {
         val tab = TabInfo("w", icon = "codex", title = "⠋ Topic")
         assertTrue(row(tab).indicatorWhile(true)!!.animates)
         val working = row(TabInfo("w", icon = "claude", activity = "working"))
@@ -166,12 +159,13 @@ class TabMarksTest {
     }
 
     @Test
-    fun theSpinnersPhaseIsReadFromTheClockOnceARound() {
-        assertEquals(0f, spinnerPhase(0L), .0001f)
-        assertEquals(1f, spinnerPhase(SpinnerStepMs.toLong()), .0001f)
-        val round = SpinnerSteps.toLong() * SpinnerStepMs
-        assertEquals(0f, spinnerPhase(round), .0001f)
-        assertEquals(spinnerPhase(DotStepMs.toLong()), spinnerPhase(round + DotStepMs), .0001f)
+    fun theRingsTurnIsReadFromTheClockOnceARound() {
+        assertEquals(0f, ringTurn(0L), .0001f)
+        assertEquals(180f, ringTurn(RingTurnMs / 2L), .0001f)
+        assertEquals(0f, ringTurn(RingTurnMs.toLong()), .0001f)
+        assertEquals(ringTurn(RingStepMs.toLong()), ringTurn(RingTurnMs + RingStepMs.toLong()), .0001f)
+        // Read thirty times a second, the lit part moves a seventh of itself or so each time: it turns, it does not jump.
+        assertTrue(ringTurn(RingStepMs.toLong()) < 15f)
     }
 
     @Test

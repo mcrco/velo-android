@@ -64,7 +64,7 @@ class ActivitySpeechTest {
         var ui by mutableStateOf(state("Reading the code"))
         val read = ActivityReadState()
         lateinit var view: View
-        // The working dots and a running capsule never rest: the clock moves only when the test moves it.
+        // The working ring and a running capsule never rest: the clock moves only when the test moves it.
         compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(

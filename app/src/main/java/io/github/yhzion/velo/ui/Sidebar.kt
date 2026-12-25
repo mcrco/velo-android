@@ -1201,7 +1201,7 @@ private fun TabRowView(
             tile = {
                 BouncingMark(connected && bouncesIcon(activity.badge), motion) {
                     TabTile(tile.brand, panes = tile.panes, behind = tile.behind, dot = tile.dot, ring = tabRowFill(row.shown), tag = "tab-tile-$id",
-                        contentDescription = null, progress = tile.progress)
+                        contentDescription = null, progress = tile.progress, centred = true)
                 }
             }, trailing = {
                 if (muted) Icon(Icons.AutoMirrored.Filled.VolumeOff, null,

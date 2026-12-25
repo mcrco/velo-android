@@ -80,7 +80,7 @@ internal fun nextAgeChangeMs(atMs: Long, nowMs: Long): Long = 60_000 - Math.floo
 
 /**
  * A tab's row in Activity (#248), as Rex for Mac 2185 draws it (described, not copied). Its first line is its tile,
- * its name and, while its program works, the working dots at the end; its second its session's name and how long ago
+ * its name and, while its program works, the working ring at the end; its second its session's name and how long ago
  * it came into its group ([shortAge]). Under them, by group: a working tab's capsule of its program's words ([MessageCapsule]), a
  * waiting or failed tab's well ([ReasonWell]), and nothing for a finished one. A tap shows the tab, a long press
  * offers Rename and Close; the shown tab has the pill behind it.
@@ -135,14 +135,14 @@ internal fun ActivityRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
                 BouncingMark(bouncesIcon(activity.badge), motion) {
                     TabTile(tile.brand, panes = tile.panes, behind = tile.behind, dot = tile.dot, ring = tabRowFill(row.shown),
-                        tag = "tab-tile-$id", contentDescription = null, progress = tile.progress)
+                        tag = "tab-tile-$id", contentDescription = null, progress = tile.progress, centred = true)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.bd)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // The row says the name, unless it only says again what the tile says (#150).
                         Text(io.github.yhzion.velo.ui.theme.rememberTitleText(row.title), Modifier.weight(1f).testTag("activity-title-$id").semantics { hideFromAccessibility() },
                             style = type.body.naturalLines(), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        // A tile with a progress pie already shows the work (#250): no dots then.
+                        // A tile with a progress pie already shows the work (#250): no ring then.
                         if (rowMark(activity.indicator, tile) == RowMark.Working) {
                             WorkingSpinner(14.bd, Modifier.padding(start = 8.bd).testTag("tab-working-$id"), description = null)
                         }

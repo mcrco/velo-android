@@ -4,6 +4,16 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.50.0 - 2026-12-25
+
+### Changed
+
+- Sidebar, Activity and the caption under the panes: a working tab's mark is the thin turning ring of the chat's working line, in grey, in place of the grid of nine dots.
+
+### Fixed
+
+- Sidebar and Activity: a tab's icon stands in the middle of its row, level with its two lines of text. It stood a little low, which showed most in the shown tab's pill. The icon in a chat's header is centred the same way.
+
 ## 2.49.0 - 2026-12-25
 
 ### Added
