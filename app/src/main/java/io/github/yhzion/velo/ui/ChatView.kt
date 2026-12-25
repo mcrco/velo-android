@@ -18,6 +18,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -175,7 +178,11 @@ internal fun ChatScreen(
                 Box(Modifier.fillMaxWidth().height(VeloTheme.sizes.edge).background(c.divider))
             }
             // Under the bar there is no line, nor over the message box: what is scrolled there goes out.
-            Messages(chat, heading, working, syncing = connected && !chat.unreachable && !chat.current, onTerminal, onReconnect, onLinkOnce, Modifier.weight(1f).fillMaxWidth().fadesOut(c.surface, VeloTheme.space.s16, top = !header))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Messages(chat, heading, working, onTerminal, onReconnect, onLinkOnce, Modifier.fillMaxSize().fadesOut(c.surface, VeloTheme.space.s16, top = !header))
+                // Over the fade of the top edge, which would put out the glow where it is brightest.
+                Syncing(connected && !chat.unreachable && !chat.current && chat.log != null, rememberAnimatorScale(), Modifier.align(Alignment.TopCenter))
+            }
             // What is on screen is old, and nothing else says so; with nothing on screen, the empty chat does.
             if (connected && chat.unreachable && chat.log != null) Row(Modifier.fillMaxWidth().padding(start = VeloTheme.space.s20, end = VeloTheme.space.s12, top = VeloTheme.space.s8), verticalAlignment = Alignment.CenterVertically) {
                 Text("New messages are not coming in.", Modifier.weight(1f), color = c.warning, style = VeloTheme.type.caption)
@@ -284,7 +291,7 @@ private fun Header(
 }
 
 @Composable
-private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, syncing: Boolean, onTerminal: () -> Unit, onReconnect: () -> Unit, onLink: (String, Boolean) -> Unit, modifier: Modifier) {
+private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onTerminal: () -> Unit, onReconnect: () -> Unit, onLink: (String, Boolean) -> Unit, modifier: Modifier) {
     val c = VeloTheme.surface
     val space = VeloTheme.space
     val log = chat.log
@@ -348,7 +355,6 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, syn
             }
             if (log.cut) item("cut", "note") { Note("Earlier messages are not shown") }
         }
-        Syncing(syncing, motion, Modifier.align(Alignment.TopCenter).padding(top = space.s8))
         if (away) GlassIconButton(Icons.Default.KeyboardArrowDown, "Go to the newest message", { scope.launch { list.scrollToItem(0) } },
             Modifier.align(Alignment.BottomEnd).padding(space.s12))
     }
@@ -367,9 +373,16 @@ private fun Entry(item: ChatItem, chat: ChatPane, live: Boolean, onLink: (String
 /** How long the conversation is read before that is shown: a quick one passes unseen, and nothing flickers. */
 internal const val SyncingShownAfterMs = 400L
 
+/** How deep the glow over a conversation being read reaches down. */
+private val SyncingGlowDepth = 88.dp
+
+/** One breath of that glow, in and out. */
+private const val SyncingBreathMs = 2_400
+
 /**
- * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. It comes
- * after [SyncingShownAfterMs], and goes as soon as the whole conversation is in.
+ * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. A soft
+ * glow comes down from its top edge and breathes, light on the dark theme and a shade on the light one, after
+ * [SyncingShownAfterMs], and goes as soon as the whole conversation is in. With animations off it holds still.
  */
 @Composable
 internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
@@ -378,16 +391,29 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
         if (syncing) delay(SyncingShownAfterMs)
         shown = syncing
     }
-    val c = VeloTheme.surface
     val moves = animates(motion)
-    AnimatedVisibility(shown, modifier, enter = if (moves) fadeIn(tween(200)) else EnterTransition.None, exit = if (moves) fadeOut(tween(250)) else ExitTransition.None) {
-        Row(Modifier.testTag("chat-syncing").glassControl().padding(horizontal = VeloTheme.space.s12, vertical = VeloTheme.space.s4)
-            .clearAndSetSemantics { contentDescription = "Syncing newer messages"; liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.CenterVertically) {
-            WorkingSpinner(VeloTheme.sizes.mark * 2, description = null)
-            Text("Syncing", Modifier.padding(start = VeloTheme.space.s8), color = c.secondary, style = VeloTheme.type.caption, maxLines = 1)
-        }
-    }
+    val dark = VeloTheme.colors.dark
+    // A light on the dark theme, a shade on the light one: a shadow reads stronger than a glow, so it is fainter.
+    val tint = if (dark) Color.White else Color.Black
+    val (least, most) = if (dark) 0.07f to 0.17f else 0.035f to 0.085f
+    val there by animateFloatAsState(if (shown) 1f else 0f, if (moves) tween(if (shown) 450 else 350, easing = FastOutSlowInEasing) else snap(), label = "sync")
+    if (there == 0f) return
+    val breath = if (moves) rememberInfiniteTransition(label = "sync-breath")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(SyncingBreathMs / 2, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    else null
+    Box(modifier.fillMaxWidth().height(SyncingGlowDepth).testTag("chat-syncing")
+        .clearAndSetSemantics { contentDescription = "Syncing newer messages"; liveRegion = LiveRegionMode.Polite }
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val down = Brush.verticalGradient(0f to tint, 0.45f to tint.copy(alpha = 0.35f), 1f to tint.copy(alpha = 0f))
+            // Strongest in the middle, gone at the sides: a glow, not a band.
+            val across = Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Color.Black, 1f to Color.Transparent)
+            onDrawBehind {
+                val b = breath?.value ?: 0.5f
+                drawRect(down, alpha = there * (least + (most - least) * b))
+                drawRect(across, blendMode = BlendMode.DstIn)
+            }
+        })
 }
 
 /** The widest the conversation is. */

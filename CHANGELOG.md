@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.45.0 - 2026-12-24
+
+### Changed
+
+- Chat: while Velo catches up on a conversation, a soft glow breathes at the top of the chat in place of the "Syncing" label: light in the dark theme, a shade in the light theme.
+
 ## 2.44.0 - 2026-12-23
 
 ### Added
