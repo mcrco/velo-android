@@ -22,6 +22,11 @@ class LastCheckedTest {
         assertEquals("Last checked: Nov 20, 2026, 9:41 PM", lastCheckedText(at("2026-11-20T21:41:00"), at("2026-11-26T09:00:00"), zone, Locale.US))
     }
 
+    @Test fun anAutomaticRunSaysWhenAndWhatItCameTo() {
+        assertEquals("Last ran today, 9:41 PM: Velo was up to date.",
+            autoRunText(io.github.yhzion.velo.updates.AutoRun(at("2026-11-26T21:41:00"), "Velo was up to date."), at("2026-11-26T23:00:00"), zone, Locale.US))
+    }
+
     @Test fun neverCheckedSaysNothing() {
         assertEquals(null, lastCheckedText(0L, at("2026-11-26T09:00:00"), zone, Locale.US))
     }

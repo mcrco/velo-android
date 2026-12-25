@@ -169,14 +169,18 @@ class AutoInstallTest {
         val release = anUpdateIsDownloaded()
         val older = updateTarget(context.cacheDir, release.copy(tag = "v2.5.9", versionCode = 3_000_090, apkUrl = ReleaseFeed.apkUrl("v2.5.9")!!, sha256 = "a".repeat(64))).apply { writeBytes(byteArrayOf(1)) }
         AutoInstall.onStart(context)
+        assertNull(UpdateSettings.autoRun(context))
         runJob()
         assertTrue("on screen", installer.mySessions.isEmpty())
+        // The Updates page can say what holds it.
+        assertEquals("v2.6.0 is downloaded. It installs once you have been out of Velo for 10 minutes.", UpdateSettings.autoRun(context)?.said)
         AutoInstall.onStop(context)
         runJob()
         assertTrue("just left", installer.mySessions.isEmpty())
         ShadowSystemClock.advanceBy(Duration.ofMillis(INSTALL_AFTER_AWAY))
         runJob()
         assertEquals(context.packageName, installer.mySessions.single().appPackageName)
+        assertEquals("It handed v2.6.0 to Android to install.", UpdateSettings.autoRun(context)?.said)
         assertTrue("the APK stays until the new version runs", updateTarget(context.cacheDir, release).exists())
         assertFalse("an older one goes", older.exists())
     }
@@ -186,6 +190,25 @@ class AutoInstallTest {
         shadowOf(context.packageManager).setCanRequestPackageInstalls(false)
         runJob()
         assertTrue(installer.mySessions.isEmpty())
+        assertEquals("Android does not allow Velo to install v2.6.0.", UpdateSettings.autoRun(context)?.said)
+    }
+
+    @Test fun aRunSaysWhatItCameToAndWhen() {
+        AutoInstallJobService.feed = { _, _, _ -> null }
+        val before = UpdateSettings.clock()
+        runJob()
+        val run = UpdateSettings.autoRun(context)!!
+        assertEquals("Velo was up to date.", run.said)
+        assertTrue(run.at >= before)
+        AutoInstallJobService.feed = { _, _, _ -> throw java.io.IOException("no network") }
+        runJob()
+        assertEquals("It could not check for an update or download it.", UpdateSettings.autoRun(context)?.said)
+        // Another channel's runs say nothing of this one.
+        UpdateSettings.select(context, UpdateChannel.Stable)
+        assertNull(UpdateSettings.autoRun(context))
+
+        assertEquals("v2.6.0 is downloaded. It waits for a message you wrote and have not sent.", autoWaitSaid("v2.6.0", InstallWait.Unsent))
+        assertEquals("v2.6.0 is downloaded. It waits for an upload, an answer or a port forward to finish.", autoWaitSaid("v2.6.0", InstallWait.Busy))
     }
 
     @Test fun aReleaseAndroidWantsConfirmedIsLeftToThePersonWithANotice() {
@@ -199,6 +222,7 @@ class AutoInstallTest {
         assertEquals(SettingsLevel.Updates, rexSettingsRoute(link).level)
         runJob()
         assertTrue("not asked for again", installer.mySessions.isEmpty())
+        assertEquals("v2.6.0 is for you to install: Android did not install it by itself.", UpdateSettings.autoRun(context)?.said)
         // Turned off and on, it tries once more.
         UpdateSettings.setAutoInstall(context, true)
         runJob()

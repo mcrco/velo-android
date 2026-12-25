@@ -753,6 +753,11 @@ class UpdatesStateTest {
         checked()
         val activity = fake.context as ComponentActivity
         compose.onNodeWithTag("updates-auto-install-row").assertIsOn()
+        // What it last did is under the switch, and follows a run that ends while the page is open.
+        compose.onNodeWithTag("updates-auto-install-last").assertTextEquals("It has not run on this phone yet.")
+        UpdateSettings.autoRan(context, "Velo was up to date.")
+        compose.waitForIdle()
+        compose.onNodeWithTag("updates-auto-install-last").assertTextContains("Velo was up to date.", substring = true)
         compose.onNodeWithTag("updates-allow-install").performScrollTo().performClick()
         assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, shadowOf(activity).nextStartedActivity.action)
 
@@ -765,6 +770,7 @@ class UpdatesStateTest {
 
         compose.onNodeWithTag("updates-auto-install-row").performScrollTo().performClick()
         compose.onNodeWithTag("updates-auto-install-row").assertIsOff()
+        compose.onNodeWithTag("updates-auto-install-last").assertDoesNotExist()
         assertFalse(UpdateSettings.autoInstall(context))
         // It needs the checks: without them it is off, whatever it was set to.
         compose.onNodeWithTag("updates-auto-install-row").performClick()

@@ -9,6 +9,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -55,6 +56,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.SolidColor
@@ -346,7 +350,8 @@ private fun Messages(chat: ChatPane, heading: ChatHeading, working: Boolean, onT
                     val moves = animates(motion)
                     AnimatedVisibility(working, enter = if (moves) fadeIn(tween(200)) + expandVertically(tween(200)) else EnterTransition.None,
                         exit = if (moves) fadeOut(tween(150)) + shrinkVertically(tween(200)) else ExitTransition.None) {
-                        Working(heading.summary.takeIf { entries.lastOrNull() !is ToolRun }.orEmpty())
+                        val last = entries.lastOrNull() as? ToolRun
+                        Working(heading.summary.takeIf { last == null }.orEmpty(), toolAtWork(last), moves)
                     }
                 }
             }
@@ -390,8 +395,8 @@ private const val SyncingBreathMs = 2_400
 
 /**
  * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. A soft
- * veil of the theme's own ground comes down from its top edge and breathes, black on the dark theme and white on the
- * light one, so what is said under it fades in and out, after
+ * veil of the chat's own ground colour comes down from its top edge and breathes, so what is said under it fades into
+ * the page and back, after
  * [SyncingShownAfterMs], and goes as soon as the whole conversation is in. With animations off it holds still.
  */
 @Composable
@@ -402,10 +407,9 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
         shown = syncing
     }
     val moves = animates(motion)
-    val dark = VeloTheme.colors.dark
-    // The ground's own colour, deeper than the ground: what is under it fades, and comes back as it breathes out.
-    val tint = if (dark) Color.Black else Color.White
-    val (least, most) = if (dark) 0.4f to 1f else 0.45f to 1f
+    // The chat's own ground: the newest lines under it fade into the page and come back as it breathes out.
+    val tint = VeloTheme.surface.surface
+    val (least, most) = 0.4f to 1f
     val there by animateFloatAsState(if (shown) 1f else 0f, if (moves) tween(if (shown) 450 else 350, easing = FastOutSlowInEasing) else snap(), label = "sync")
     if (there == 0f) return
     val breath = if (moves) rememberInfiniteTransition(label = "sync-breath")
@@ -506,16 +510,70 @@ private fun Note(text: String) {
     Text(text, Modifier.fillMaxWidth(), color = VeloTheme.surface.secondary, style = VeloTheme.type.caption, textAlign = TextAlign.Center)
 }
 
-/** The spinner, and what the program says it is doing, else that it works. */
+/** The kind of the tool the agent waits for: the last one it started, when that has no result yet. */
+internal fun toolAtWork(last: ToolRun?): ToolKind? = last?.calls?.lastOrNull()?.takeIf { it.result == null }?.let { toolSummary(it).kind }
+
+/** What the working line says when the program says nothing itself: a command runs, another tool works, else it thinks. */
+internal fun workingWords(summary: String, tool: ToolKind?): String = summary.ifEmpty {
+    when (tool) {
+        ToolKind.Run -> "Running"
+        null -> "Thinking"
+        else -> "Working"
+    }
+}
+
+/**
+ * That the agent is at work, and at what: a dot that breathes while it thinks or writes, a thin ring going round while
+ * a [tool] it started runs, and what the program says it is doing ([workingWords]). Both marks are in the words' own
+ * grey: they say that something goes on, and leave the eye on what is said.
+ */
 @Composable
-internal fun Working(summary: String) {
-    val said = summary.ifEmpty { "Working" }
+internal fun Working(summary: String, tool: ToolKind? = null, moves: Boolean = true) {
+    val said = workingWords(summary, tool)
+    val c = VeloTheme.surface
     Row(Modifier.testTag("chat-working").clearAndSetSemantics { contentDescription = said }, verticalAlignment = Alignment.CenterVertically) {
-        WorkingSpinner(VeloTheme.sizes.mark * 2, description = null)
-        Text(said, Modifier.padding(start = VeloTheme.space.s12).shimmers(VeloTheme.surface.text), color = VeloTheme.surface.secondary,
+        // As wide as a tool line's icon, so the words stand under the tool's.
+        val side = VeloTheme.medium(16.dp)
+        if (moves) Crossfade(tool != null, Modifier.size(side), tween(200), label = "working mark") { running ->
+            if (running) RunningRing(c.secondary, true) else ThinkingDot(c.secondary, true)
+        } else Box(Modifier.size(side)) {
+            if (tool != null) RunningRing(c.secondary, false) else ThinkingDot(c.secondary, false)
+        }
+        Text(said, Modifier.padding(start = VeloTheme.space.s8).then(if (moves) Modifier.shimmers(c.text) else Modifier), color = c.secondary,
             style = VeloTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** Thinking: one dot that breathes, with a faint ring of itself that opens as it breathes out. Still when nothing [moves]. */
+@Composable
+private fun ThinkingDot(color: Color, moves: Boolean) {
+    val breath = if (moves) rememberInfiniteTransition(label = "thinking").animateFloat(0f, 1f,
+        infiniteRepeatable(tween(BreathMs, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath") else null
+    Canvas(Modifier.fillMaxSize()) {
+        val out = breath?.value ?: 0.5f
+        val half = size.minDimension / 2
+        drawCircle(color.copy(alpha = 0.16f * (1f - out) + 0.04f), half * (0.5f + 0.5f * out))
+        drawCircle(color.copy(alpha = 0.95f - 0.4f * out), half * (0.44f - 0.1f * out))
+    }
+}
+
+/** A tool at work: a thin ring, and a quarter of it going round. Still when nothing [moves]. */
+@Composable
+private fun RunningRing(color: Color, moves: Boolean) {
+    val turn = if (moves) rememberInfiniteTransition(label = "running").animateFloat(0f, 360f,
+        infiniteRepeatable(tween(RingTurnMs, easing = LinearEasing)), label = "turn") else null
+    Canvas(Modifier.fillMaxSize()) {
+        val stroke = size.minDimension * 0.11f
+        val side = size.minDimension * 0.84f - stroke
+        val corner = Offset((size.width - side) / 2, (size.height - side) / 2)
+        drawArc(color.copy(alpha = 0.2f), 0f, 360f, false, corner, Size(side, side), style = Stroke(stroke))
+        drawArc(color, (turn?.value ?: 0f) - 90f, 96f, false, corner, Size(side, side), style = Stroke(stroke, cap = StrokeCap.Round))
+    }
+}
+
+/** A breath in or out, and a turn of the ring. */
+private const val BreathMs = 1100
+private const val RingTurnMs = 850
 
 /** A band of [light] goes over the words from their start to their end, again and again. Only the drawing changes with it. */
 @Composable
@@ -600,10 +658,8 @@ private fun Call(call: ToolCall, chat: ChatPane, live: Boolean, onLink: (String,
     val open = chat.opened[key] == true
     ToolLine(toolSummary(call).kind.icon(), open, inset, onClick = { chat.opened[key] = !open }) {
         CallText(call, Modifier.weight(1f))
-        when {
-            call.failed -> Icon(Icons.Default.ErrorOutline, "Failed", Modifier.padding(start = space.s8).size(VeloTheme.sizes.statusIcon), tint = c.danger)
-            call.result == null && live -> Box(Modifier.padding(start = space.s8).size(VeloTheme.sizes.mark).clip(Capsule).background(c.accent))
-        }
+        // One at work has no mark of its own: the working line under it turns.
+        if (call.failed) Icon(Icons.Default.ErrorOutline, "Failed", Modifier.padding(start = space.s8).size(VeloTheme.sizes.statusIcon), tint = c.danger)
     }
     if (open) SelectionContainer {
         Column(Modifier.fillMaxWidth().padding(start = space.s12, end = space.s12, bottom = space.s12), verticalArrangement = Arrangement.spacedBy(space.s8)) {

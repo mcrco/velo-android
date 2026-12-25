@@ -55,6 +55,13 @@ internal fun installWait(onScreen: Boolean, leftAt: Long?, now: Long, unsent: Bo
     else -> null
 }
 
+/** What the Updates page says of an update of [tag] that is downloaded and waits for [wait]. */
+internal fun autoWaitSaid(tag: String, wait: InstallWait): String = "$tag is downloaded. " + when (wait) {
+    InstallWait.OnScreen, InstallWait.JustLeft -> "It installs once you have been out of Velo for 10 minutes."
+    InstallWait.Unsent -> "It waits for a message you wrote and have not sent."
+    InstallWait.Busy -> "It waits for an upload, an answer or a port forward to finish."
+}
+
 /**
  * "Install updates automatically": [AutoInstallJobService] brings the selected channel's newer release to the phone
  * over a network that is not metered, and has Android install it once nobody uses Velo ([installWait]). Android
@@ -127,8 +134,13 @@ class AutoInstallJobService : JobService() {
         work = scope.launch {
             try { run() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: RateLimitedException) { Log.w(AutoInstall.TAG, "the check waits for GitHub's limit to reset") }
-            catch (failure: Exception) { Log.w(AutoInstall.TAG, "automatic update failed", failure) }
+            catch (_: RateLimitedException) {
+                Log.w(AutoInstall.TAG, "the check waits for GitHub's limit to reset")
+                UpdateSettings.autoRan(applicationContext, "GitHub is limiting checks from this network for now.")
+            } catch (failure: Exception) {
+                Log.w(AutoInstall.TAG, "automatic update failed", failure)
+                UpdateSettings.autoRan(applicationContext, "It could not check for an update or download it.")
+            }
             finally { if (isActive) jobFinished(params, false) }
         }
         return true
@@ -142,11 +154,17 @@ class AutoInstallJobService : JobService() {
             feed(app, channel, startedAt)
         }
         UpdateSettings.record(app, channel, startedAt, release)
-        if (release == null || release.versionCode <= UpdateSettings.leftToPerson(app)) return
-        if (!packageManager.canRequestPackageInstalls()) return
+        if (release == null) return UpdateSettings.autoRan(app, "Velo was up to date.")
+        if (release.versionCode <= UpdateSettings.leftToPerson(app)) return UpdateSettings.autoRan(app, "${release.tag} is for you to install: Android did not install it by itself.")
+        if (!packageManager.canRequestPackageInstalls()) return UpdateSettings.autoRan(app, "Android does not allow Velo to install ${release.tag}.")
         val file = withContext(Dispatchers.IO) { UpdateInstaller.verifiedUpdate(app, release) } ?: UpdateInstaller.download(app, release)
         fun mayInstall() = AutoInstall.wanted(app) && UpdateSettings.channel(app) == channel && AutoInstall.wait(app) == null
-        if (!mayInstall()) return
+        if (!mayInstall()) {
+            // Turned off, or another channel picked, while the APK came: there is nothing to say of this run.
+            val wait = AutoInstall.wait(app) ?: return
+            return UpdateSettings.autoRan(app, autoWaitSaid(release.tag, wait))
+        }
+        UpdateSettings.autoRan(app, "It handed ${release.tag} to Android to install.")
         withContext(Dispatchers.IO) { UpdateInstaller.keepOnly(app, file) }
         val result = PendingIntent.getBroadcast(app, 0,
             Intent(app, UpdateResultReceiver::class.java).putExtra(UpdateResultReceiver.CODE, release.versionCode).putExtra(UpdateResultReceiver.TAG, release.tag),
@@ -154,7 +172,10 @@ class AutoInstallJobService : JobService() {
         UpdateInstaller.install(app, file, release, result.intentSender) {
             // Asked again at the last moment: the person may have come back while the APK was handed over.
             withContext(Dispatchers.Main) {
-                mayInstall().also { if (it) UpdateSettings.reconnectAfterUpdate(app, BackgroundConnectionService.wanted) }
+                mayInstall().also {
+                    if (it) UpdateSettings.reconnectAfterUpdate(app, BackgroundConnectionService.wanted)
+                    else AutoInstall.wait(app)?.let { wait -> UpdateSettings.autoRan(app, autoWaitSaid(release.tag, wait)) }
+                }
             }
         }
     }

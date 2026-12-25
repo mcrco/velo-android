@@ -1,15 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Velo's mark in About: two panes, the left one in the accent with the cursor (canvas SetAbout block; the splash's last frame). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="56dp" android:height="40dp"
-    android:viewportWidth="136" android:viewportHeight="96">
-    <group android:translateX="2" android:translateY="2" android:scaleX="0.97" android:scaleY="0.97">
-        <path android:strokeColor="#FF7FA6F5" android:strokeWidth="5"
-            android:strokeLineCap="round" android:strokeLineJoin="round"
-            android:pathData="M13 1H51A12 12 0 0 1 63 13V83A12 12 0 0 1 51 95H13A12 12 0 0 1 1 83V13A12 12 0 0 1 13 1Z" />
-        <path android:strokeColor="#FF3A3D44" android:strokeWidth="5"
-            android:strokeLineCap="round" android:strokeLineJoin="round"
-            android:pathData="M85 1H123A12 12 0 0 1 135 13V83A12 12 0 0 1 123 95H85A12 12 0 0 1 73 83V13A12 12 0 0 1 85 1Z" />
+<!--
+    Velo's icon in About: the launcher icon as a tile, the middle 72 of its canvas that a mask keeps, with the corners
+    rounded. It carries its own ground, so it reads on the card in either appearance. The ground is that of
+    ic_launcher_background and the mark that of ic_launcher_foreground, moved by the 18 the mask cuts from each side.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="40dp" android:height="40dp" android:viewportWidth="72" android:viewportHeight="72">
+    <path android:pathData="M16 0H56A16 16 0 0 1 72 16V56A16 16 0 0 1 56 72H16A16 16 0 0 1 0 56V16A16 16 0 0 1 16 0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="72">
+                <item android:offset="0" android:color="#FF1D2236" />
+                <item android:offset="1" android:color="#FF090A10" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M16 0H56A16 16 0 0 1 72 16V56A16 16 0 0 1 56 72H16A16 16 0 0 1 0 56V16A16 16 0 0 1 16 0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="43" android:centerY="32" android:gradientRadius="34">
+                <item android:offset="0" android:color="#245E86FF" />
+                <item android:offset="1" android:color="#005E86FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:translateX="-18" android:translateY="-18">
+        <path android:pathData="M33.861 37.601C33.238 35.844 34.542 34 36.406 34L45.177 34C46.321 34 47.34 34.721 47.722 35.799L59.975 70.399C60.597 72.156 59.294 74 57.43 74L48.658 74C47.514 74 46.495 73.279 46.113 72.201Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="34" android:endX="0" android:endY="74">
+                    <item android:offset="0" android:color="#6BA3AED0" />
+                    <item android:offset="1" android:color="#29A3AED0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M60.278 35.799C60.66 34.721 61.679 34 62.823 34L71.594 34C73.458 34 74.762 35.844 74.139 37.601L61.887 72.201C61.505 73.279 60.486 74 59.342 74L50.57 74C48.706 74 47.403 72.156 48.025 70.399Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="34" android:endX="0" android:endY="74">
+                    <item android:offset="0" android:color="#FFFFFFFF" />
+                    <item android:offset="1" android:color="#FF86A9FF" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
-    <path android:fillColor="#FF7FA6F5" android:pathData="M20 16H26A2 2 0 0 1 28 18V31A2 2 0 0 1 26 33H20A2 2 0 0 1 18 31V18A2 2 0 0 1 20 16Z" />
 </vector>

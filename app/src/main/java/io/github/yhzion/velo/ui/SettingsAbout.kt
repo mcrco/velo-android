@@ -92,7 +92,7 @@ internal fun AboutSettings(host: SettingsHost, openUpdates: () -> Unit, openLice
         RaisedCard(Modifier.testTag("about-app-card"), padding = VeloTheme.medium(20.dp) + VeloTheme.sizes.edge) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(space.s16)) {
                 Image(painterResource(R.drawable.ic_about_mark), "Velo mark",
-                    Modifier.testTag("about-app-mark").size(VeloTheme.medium(56.dp), VeloTheme.medium(40.dp)))
+                    Modifier.testTag("about-app-mark").size(VeloTheme.medium(40.dp)))
                 Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(VeloTheme.medium(3.dp))) {
                     Text(name, Modifier.fillMaxWidth().testTag("about-app-name").lineBox(type.pageTitle), style = type.pageTitle, color = c.text)
                     Text("Version ${info.versionName} (${info.longVersionCode})", Modifier.fillMaxWidth().testTag("about-app-version").lineBoxOrTaller(textAt(14f)),

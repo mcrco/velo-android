@@ -1,18 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The app's icon: a little T-rex peeking out of a pocket, Rex in your pocket. White over the bright ground of
-    ic_launcher_background, on an adaptive icon's 108 x 108 canvas, drawn at four fifths so that all of it stays well inside
-    the middle 66 that every mask keeps. The eye, the nostril, the mouth and the pocket's stitches are cut out, so the
-    same shapes serve Android's themed icons, which take only the outline.
+    The app's icon: a terminal's block cursor leaning forward, lit, and its shade leaning back from the same foot, so
+    that the two make the V of Velo. On an adaptive icon's 108 x 108 canvas it is 43 wide and 40 tall about the middle,
+    well inside the middle 66 that every mask keeps. The shade is the same shape at a part of the opacity, so the same
+    drawing serves Android's themed icons, which take only the alpha: one tint, the cursor whole and the shade faint.
+    The shapes are those of ui/theme/Mark.kt (MarkShape), which the splash and the start screen draw: a block 14.5 wide
+    and 40 tall leaning 19.5 degrees, its corners rounded by 2.7 (MarkTest holds the two to each other).
 -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.8" android:scaleY="0.8">
-        <!-- The head, its eye and nostril, a fang under the upper jaw, and the lower jaw apart from it. -->
-        <path android:fillColor="#FFFFF7FB" android:fillType="evenOdd"
-            android:pathData="M35 55V38C35 27 43.5 19.5 55 19.5H67C75 19.5 81 24.5 81 31.5V36.5C81 40 78.5 42.5 75 42.5H71.2L69.4 45.6L67.6 42.5H63.5C61.2 42.5 59.5 44.2 59.5 46.5V55Z M53.5 27.6A3.4 3.4 0 1 0 53.5 34.4A3.4 3.4 0 1 0 53.5 27.6Z M75.6 25.6A1.2 1.2 0 1 0 75.6 28A1.2 1.2 0 1 0 75.6 25.6Z M62 47.2H74.5C76.2 47.2 77 48.6 76.4 50C75.9 51.2 74.8 52 73.4 52H62Z" />
-        <!-- The pocket, a little apart from the head, with its row of stitches. -->
-        <path android:fillColor="#FFFFF7FB" android:fillType="evenOdd"
-            android:pathData="M27 57H81V73.5C81 77.5 79 79.8 75 81.6L56.4 88.4C54.8 89 53.2 89 51.6 88.4L33 81.6C29 79.8 27 77.5 27 73.5Z M32 61.4h4.6v1.9h-4.6z M39.8 61.4h4.6v1.9h-4.6z M47.6 61.4h4.6v1.9h-4.6z M55.4 61.4h4.6v1.9h-4.6z M63.2 61.4h4.6v1.9h-4.6z M71 61.4h4.6v1.9h-4.6z" />
-    </group>
+    <!-- The shade: fainter toward the foot, where the cursor stands in front of it. -->
+    <path android:pathData="M33.861 37.601C33.238 35.844 34.542 34 36.406 34L45.177 34C46.321 34 47.34 34.721 47.722 35.799L59.975 70.399C60.597 72.156 59.294 74 57.43 74L48.658 74C47.514 74 46.495 73.279 46.113 72.201Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="34" android:endX="0" android:endY="74">
+                <item android:offset="0" android:color="#6BA3AED0" />
+                <item android:offset="1" android:color="#29A3AED0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- The cursor: white at its top, cooling to the app's blue at its foot. -->
+    <path android:pathData="M60.278 35.799C60.66 34.721 61.679 34 62.823 34L71.594 34C73.458 34 74.762 35.844 74.139 37.601L61.887 72.201C61.505 73.279 60.486 74 59.342 74L50.57 74C48.706 74 47.403 72.156 48.025 70.399Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="34" android:endX="0" android:endY="74">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#FF86A9FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

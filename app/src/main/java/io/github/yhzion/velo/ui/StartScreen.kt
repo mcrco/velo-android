@@ -608,7 +608,8 @@ private fun StartIntro(current: Int, namedByTheHeading: Boolean, wide: Boolean, 
     CssColumn(VeloTheme.medium(28.dp), modifier.testTag("start-intro")) {
         CssColumn(VeloTheme.medium(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VeloTheme.medium(14.dp))) {
-                AppMark(Modifier.testTag("start-mark").size(VeloTheme.medium(44.dp), VeloTheme.medium(31.dp)))
+                // As tall as on the board, and as wide as the mark is at that height: 31 × 42.83 / 40.
+                AppMark(Modifier.testTag("start-mark").size(VeloTheme.medium(33.dp), VeloTheme.medium(31.dp)))
                 val word = VeloTheme.type.wordmark
                 val size = if (wide) 44f else 38f
                 // The board's line is as tall as the type (line-height 1), the glyphs centred in it; Compose does not draw a

@@ -8,6 +8,9 @@ import android.content.SharedPreferences
 import android.os.PersistableBundle
 import java.util.concurrent.TimeUnit
 
+/** When the automatic update last ran, and what it came to in a sentence. */
+internal data class AutoRun(val at: Long, val said: String)
+
 internal object UpdateSettings {
     private const val JOB_ID = 0x525855
     internal const val GENERATION = "generation"
@@ -25,6 +28,9 @@ internal object UpdateSettings {
     private const val AVAILABLE_CODE = "availableCode"
     private const val CHECK_STARTED = "checkStarted"
     private const val SEEN = "seen"
+    // What the last automatic update run came to, and when ([AutoRun]).
+    private const val AUTO_RUN_AT = "autoRunAt"
+    private const val AUTO_RUN_SAID = "autoRunSaid"
     // Until when GitHub's API limit for this network is used up; it is shared by every channel.
     private const val API_BLOCKED_UNTIL = "apiBlockedUntil"
     // The start time of the check whose answer from the API set that, or 0 (#274).
@@ -49,7 +55,7 @@ internal object UpdateSettings {
         prefs.edit().putString(CHANNEL, channel.name).putBoolean(ENABLED, scheduled)
             .putLong(GENERATION, generation).remove(LAST_CHECK).remove(LAST_NOTICE)
             // What another channel found, or was seen there, says nothing about this one.
-            .remove(AVAILABLE_TAG).remove(AVAILABLE_CODE).remove(CHECK_STARTED).remove(SEEN).apply()
+            .remove(AVAILABLE_TAG).remove(AVAILABLE_CODE).remove(CHECK_STARTED).remove(SEEN).remove(AUTO_RUN_AT).remove(AUTO_RUN_SAID).apply()
         UpdateNotice.cancel(context)
     }
 
@@ -69,6 +75,18 @@ internal object UpdateSettings {
     fun setAutoInstall(context: Context, on: Boolean) {
         // Turned on anew, it tries a release it had given up on again.
         prefs(context).edit().putBoolean(AUTO_INSTALL, on).remove(LEFT_TO_PERSON).apply()
+    }
+
+    /** What the last run of "Install updates automatically" came to, for the Updates page; null before the first. */
+    fun autoRun(context: Context): AutoRun? {
+        val prefs = prefs(context)
+        val said = prefs.getString(AUTO_RUN_SAID, null) ?: return null
+        return AutoRun(prefs.getLong(AUTO_RUN_AT, 0L), said)
+    }
+
+    /** An automatic run ended now, and [said] is what it came to: a sentence a person reads. */
+    fun autoRan(context: Context, said: String) {
+        prefs(context).edit().putLong(AUTO_RUN_AT, clock()).putString(AUTO_RUN_SAID, said).apply()
     }
 
     /** The newest release that is left to the Updates page: Android did not install it by itself. */

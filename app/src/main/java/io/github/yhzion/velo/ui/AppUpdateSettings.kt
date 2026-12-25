@@ -108,6 +108,10 @@ internal fun lastCheckedText(at: Long, now: Long, zone: ZoneId = ZoneId.systemDe
     return "Last checked: $day, $time"
 }
 
+/** What the automatic update last did, under its switch: "Last ran today, 9:41 PM: Velo was up to date." */
+internal fun autoRunText(run: AutoRun, now: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
+    (lastCheckedText(run.at, now, zone, locale)?.replace("Last checked: ", "Last ran ")?.plus(": ") ?: "") + run.said
+
 /**
  * What the page says of the APK of [tag] while it comes and is checked: the share of its bytes that were read when
  * the server said how many it sends, else the megabytes read so far and no share, since nothing here knows how long
@@ -157,6 +161,12 @@ internal fun AppUpdateSettings(host: SettingsHost) {
     var automatic by remember { mutableStateOf(UpdateSettings.automatic(ctx)) }
     var autoInstall by remember { mutableStateOf(UpdateSettings.autoInstall(ctx)) }
     var mayInstall by remember { mutableStateOf(ctx.packageManager.canRequestPackageInstalls()) }
+    // What the automatic update last came to; a run can end while the page is open.
+    var autoRun by remember { mutableStateOf(UpdateSettings.autoRun(ctx)) }
+    DisposableEffect(ctx) {
+        val stop = UpdateSettings.observe(ctx) { autoRun = UpdateSettings.autoRun(ctx) }
+        onDispose { stop() }
+    }
     var enabled by remember { mutableStateOf(UpdateSettings.enabled(ctx)) }
     var notice by remember { mutableStateOf<UpdateNotice?>(null) }
     // The update notification was refused: Android's settings are where that is changed.
@@ -224,6 +234,9 @@ internal fun AppUpdateSettings(host: SettingsHost) {
                 autoInstall = UpdateSettings.autoInstall(ctx)
                 AutoInstall.sync(ctx)
             }, subtitle = "Over Wi-Fi, once you have been out of Velo for 10 minutes", enabled = automatic, tag = "updates-auto-install")
+            // Whether it ever ran, and what held it, is otherwise nowhere to be seen.
+            if (automatic && autoInstall) Text(autoRun?.let { autoRunText(it, System.currentTimeMillis()) } ?: "It has not run on this phone yet.",
+                Modifier.padding(bottom = space.s8).testTag("updates-auto-install-last"), style = VeloTheme.type.caption, color = c.secondary)
             // Android asks this of every app that installs one, itself included.
             if (automatic && autoInstall && !mayInstall) {
                 Text("Android has to allow Velo to install its updates.", Modifier.padding(bottom = space.s4).testTag("updates-auto-install-blocked"),

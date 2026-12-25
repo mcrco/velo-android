@@ -863,7 +863,7 @@ On [About](settings-design.md#about), Updates pairs a `body` download line in `t
 | component | signature | what it is |
 |---|---|---|
 | Raised card | `RaisedCard(modifier, padding: Dp? = null, spacing: Dp? = null, content: ColumnScope.() -> Unit)` | `colors.raised`, a border of `divider`, the `card` radius, 18 inside and 14 between its parts unless given; its words keep the surface's colours, a paragraph is `textOnRaised` |
-| App mark | `AppMark(modifier = Modifier)` | StartKit board, start-mark: the two panes, the left one in chrome's `accent` with its cursor, the right one in the sidebar's `glassSelected`; scaled to fit the modifier's size, centred. Decorative. The splash ends on the same picture (`ui/Splash.kt`) |
+| App mark | `AppMark(modifier = Modifier)` | The launcher icon's picture, from the same numbers (`MarkShape`): a block cursor leaning forward and its shade leaning back from the same foot, the V of Velo. Its own colours, not the accent: `MarkOnDark` (white to blue, a grey-blue shade) or `MarkOnLight` (blue, an ink shade) by the appearance. Scaled to fit the modifier's size, centred. Decorative. The splash opens into the same picture (`ui/Splash.kt`), and `drawMark` draws it part open |
 | Warning note | `WarningNote(text, modifier)` | the warning triangle and the words on a 10 % tint of `warning` |
 | Category icon | `CategoryIcon(icon: Painter, tint: Color, modifier)` | a white line icon on a 32 tile of the category's tint (`CategoryTints`) |
 

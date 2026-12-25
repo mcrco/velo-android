@@ -4,6 +4,19 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.49.0 - 2026-12-25
+
+### Added
+
+- Updates: under "Install updates automatically", the page says when it last ran and what it came to: up to date, downloaded and what it waits for, handed to Android, or why it could not.
+
+### Changed
+
+- A new app icon: a V made of a terminal's block cursor, lit and leaning forward, and its shade leaning back, on a blue-black ground. The mark beside "Velo" on the start screen and in About is the same V.
+- A new startup animation: the cursor fades up, stands a beat, then leans into the V and gives way to the app. It takes about a second, where the old one took a second and a half.
+- Chat: the cue that a conversation is still catching up is now the chat's own background colour, so it blends into the page in every theme and accent.
+- Chat: the working line under a conversation has two quieter marks in place of the dot grid: a dot that breathes while the agent thinks or writes, and a thin ring that turns while a command or another tool runs. With nothing else to say it reads "Thinking", "Running" or "Working".
+
 ## 2.48.0 - 2026-12-25
 
 ### Changed
