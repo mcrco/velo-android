@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.48.0 - 2026-12-25
+
+### Changed
+
+- Chat: the cue that a conversation is still catching up reaches further down and breathes deeper. It is now the theme's own ground, black on the dark theme and white on the light one, so the newest lines under it fade in and out.
+
 ## 2.47.0 - 2026-12-25
 
 ### Added

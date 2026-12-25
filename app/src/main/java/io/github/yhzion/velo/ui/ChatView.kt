@@ -383,14 +383,15 @@ private fun Entry(item: ChatItem, chat: ChatPane, live: Boolean, onLink: (String
 internal const val SyncingShownAfterMs = 400L
 
 /** How deep the glow over a conversation being read reaches down. */
-private val SyncingGlowDepth = 88.dp
+private val SyncingGlowDepth = 160.dp
 
 /** One breath of that glow, in and out. */
 private const val SyncingBreathMs = 2_400
 
 /**
  * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. A soft
- * glow comes down from its top edge and breathes, light on the dark theme and a shade on the light one, after
+ * veil of the theme's own ground comes down from its top edge and breathes, black on the dark theme and white on the
+ * light one, so what is said under it fades in and out, after
  * [SyncingShownAfterMs], and goes as soon as the whole conversation is in. With animations off it holds still.
  */
 @Composable
@@ -402,9 +403,9 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
     }
     val moves = animates(motion)
     val dark = VeloTheme.colors.dark
-    // A light on the dark theme, a shade on the light one: a shadow reads stronger than a glow, so it is fainter.
-    val tint = if (dark) Color.White else Color.Black
-    val (least, most) = if (dark) 0.07f to 0.17f else 0.035f to 0.085f
+    // The ground's own colour, deeper than the ground: what is under it fades, and comes back as it breathes out.
+    val tint = if (dark) Color.Black else Color.White
+    val (least, most) = if (dark) 0.4f to 1f else 0.45f to 1f
     val there by animateFloatAsState(if (shown) 1f else 0f, if (moves) tween(if (shown) 450 else 350, easing = FastOutSlowInEasing) else snap(), label = "sync")
     if (there == 0f) return
     val breath = if (moves) rememberInfiniteTransition(label = "sync-breath")
@@ -414,9 +415,9 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
         .clearAndSetSemantics { contentDescription = "Syncing newer messages"; liveRegion = LiveRegionMode.Polite }
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithCache {
-            val down = Brush.verticalGradient(0f to tint, 0.45f to tint.copy(alpha = 0.35f), 1f to tint.copy(alpha = 0f))
-            // Strongest in the middle, gone at the sides: a glow, not a band.
-            val across = Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Color.Black, 1f to Color.Transparent)
+            val down = Brush.verticalGradient(0f to tint, 0.5f to tint.copy(alpha = 0.75f), 1f to tint.copy(alpha = 0f))
+            // Strongest in the middle and fainter at the sides: a glow, not a band.
+            val across = Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.5f to Color.Black, 1f to Color.Black.copy(alpha = 0.45f))
             onDrawBehind {
                 val b = breath?.value ?: 0.5f
                 drawRect(down, alpha = there * (least + (most - least) * b))
