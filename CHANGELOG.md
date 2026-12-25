@@ -4,6 +4,16 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.52.0 - 2026-12-25
+
+### Added
+
+- Chat: on a phone with a camera hole at the top of its screen, a ring of light goes round the hole while a conversation is syncing. The chat still says "Syncing" at its top, there without a small ring of its own.
+
+### Changed
+
+- Chat: a long conversation is read much further back before "Earlier messages are not shown". The limit was the last 4 MB of the agent's transcript file, whatever was in it; it now counts only what the chat has to read, so pictures, a tool's own copy of its result and the agent's notes to itself no longer use it up.
+
 ## 2.51.0 - 2026-12-25
 
 ### Changed

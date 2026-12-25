@@ -38,6 +38,52 @@ class ReaderTest {
         assertEquals("a.txt", log.items.filterIsInstance<ToolRun>().single().calls.single().result)
     }
 
+    /** A line of Claude Code's transcript in which the person says [text]. */
+    private fun said(n: Int, text: String) = """{"type":"user","uuid":"u$n","parentUuid":${if (n == 0) "null" else "\"u${n - 1}\""},"message":{"role":"user","content":"$text"}}"""
+
+    @Test fun whatIsNeverShownDoesNotCountTowardsHowFarBackAConversationIsRead() {
+        // Twelve megabytes on disk, far past what is decoded of a conversation at first, and nearly all of it is what
+        // the chat never shows: pictures, a thought's signature, a tool's own copy of its result, notes to the agent.
+        val session = "11111111-2222-3333-4444-555555555555"
+        val bytes = "QUJD".repeat(250_000)
+        val lines = buildList {
+            add(said(0, "The first thing said"))
+            repeat(3) { add("""{"type":"user","uuid":"p$it","isMeta":true,"message":{"role":"user","content":[{"type":"image","source":{"type":"base64","data":"$bytes"}}]}}""") }
+            add("""{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"thinking","thinking":"${"hm ".repeat(300_000)}","signature":"$bytes"},{"type":"text","text":"A reply"},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"shot.png"}}]}}""")
+            add("""{"type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"a picture"}]},"toolUseResult":{"type":"image","file":{"base64":"$bytes","note":"a } brace and a \" quote in a string","sizes":[1,[2,{"deep":true}]]}},"sourceToolAssistantUUID":"a1"}""")
+            repeat(6) { add("""{"parentUuid":"x","isSidechain":false,"type":"attachment","uuid":"n$it","attachment":{"type":"prompt_snapshot","text":"${"note ".repeat(200_000)}"}}""") }
+            add("""{"parentUuid":"x","type":"system","uuid":"s1","subtype":"turn_duration","text":"${"tick ".repeat(200_000)}"}""")
+            add("""{"parentUuid":"x","type":"attachment","uuid":"q1","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"Typed while it worked"}}""")
+            add("""{"parentUuid":"x","type":"system","uuid":"s2","subtype":"compact_boundary"}""")
+            add(said(1, "The last thing said"))
+        }
+        val file = File(home.newFolder(".claude", "projects", "-work"), "$session.jsonl").apply { writeText(lines.joinToString("\n", postfix = "\n")) }
+        assert(file.length() > 12_000_000) { "only ${file.length()} bytes" }
+        val log = read("claude", session)
+        assertEquals("all of it is read", false, log.cut)
+        assertEquals(listOf("The first thing said", "Typed while it worked", "The last thing said"), log.items.filterIsInstance<UserMessage>().map { it.text })
+        assertEquals(listOf("A reply"), log.items.filterIsInstance<AgentReply>().map { it.text })
+        // The result itself stays; what the tool kept beside it went, braces and quotes in its strings and all.
+        assertEquals("a picture", log.items.filterIsInstance<ToolRun>().single().calls.single().result)
+        assertEquals(listOf("Conversation compacted"), log.items.filterIsInstance<ChatNote>().map { it.text })
+    }
+
+    @Test fun aConversationLongerThanIsReadAtFirstIsCutAtAWholeLineAndSaysSo() {
+        // Six megabytes of what is said, each message a line of ten thousand letters: the last three megabytes' worth are read.
+        val session = "11111111-2222-3333-4444-555555555555"
+        val long = "word ".repeat(2_000)
+        val file = File(home.newFolder(".claude", "projects", "-work"), "$session.jsonl")
+        file.bufferedWriter().use { out -> repeat(600) { out.write(said(it, "$it $long")); out.write("\n") } }
+        val log = read("claude", session)
+        assertEquals(true, log.cut)
+        val read = log.items.filterIsInstance<UserMessage>().map { it.text.substringBefore(' ').toInt() }
+        // The newest are all there, in order and whole; the oldest are not; about half of them fit.
+        assertEquals(599, read.last())
+        assertEquals((read.first()..599).toList(), read)
+        assert(read.size in 280..320) { "${read.size} messages read" }
+        assert(log.items.filterIsInstance<UserMessage>().all { it.text.endsWith("word") })
+    }
+
     @Test fun eachAgentsDatesComeWithWhatItSaid() {
         val session = "11111111-2222-3333-4444-555555555555"
         File(home.newFolder(".claude", "projects", "-work"), "$session.jsonl").writeText("""

@@ -393,7 +393,8 @@ private const val SyncingVeilWhole = 0.4f
  * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. The top
  * of the chat clears into its own ground colour and says so there, as the working line says what the agent does: the
  * ring that turns and "Syncing", a band of light going over the word. It comes after [SyncingShownAfterMs], so a quick
- * read passes unseen, and goes as soon as the whole conversation is in. With animations off it holds still.
+ * read passes unseen, and goes as soon as the whole conversation is in. With animations off it holds still. Where the
+ * screen has a camera's hole at its top, the ring goes round that and the word stands alone ([CameraRing]).
  *
  * A veil alone, however deep, read as the fade the top edge always has: the word is what says it.
  */
@@ -408,6 +409,9 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
     val c = VeloTheme.surface
     val tint = c.surface
     val there by animateFloatAsState(if (shown) 1f else 0f, if (moves) tween(if (shown) 450 else 350, easing = FastOutSlowInEasing) else snap(), label = "sync")
+    // On a screen with a camera's hole at its top the ring goes round that, over every screen ([CameraRing]): one ring.
+    val hole = rememberCameraHole()
+    if (shown && hole != null) AsksForCameraRing()
     if (there == 0f) return
     val drop = VeloTheme.space.s8
     Box(modifier.fillMaxWidth().height(SyncingVeilDepth).testTag("chat-syncing")
@@ -420,8 +424,8 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
         // It comes down into its place as the veil comes.
         Row(Modifier.padding(top = VeloTheme.space.s12).graphicsLayer { alpha = there; translationY = -(1f - there) * drop.toPx() },
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(VeloTheme.medium(14.dp))) { RunningRing(c.secondary, moves) }
-            Text("Syncing", Modifier.padding(start = VeloTheme.space.s8).then(if (moves) Modifier.shimmers(c.text) else Modifier), color = c.secondary,
+            if (hole == null) Box(Modifier.padding(end = VeloTheme.space.s8).size(VeloTheme.medium(14.dp))) { RunningRing(c.secondary, moves) }
+            Text("Syncing", if (moves) Modifier.shimmers(c.text) else Modifier, color = c.secondary,
                 style = VeloTheme.type.caption, maxLines = 1)
         }
     }

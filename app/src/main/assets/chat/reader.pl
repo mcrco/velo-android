@@ -38,8 +38,12 @@ my $home = $ENV{HOME} || (getpwuid($<))[7];
 # The tests read a conversation and end instead of following it.
 my $once = $ENV{VELO_CHAT_ONCE};
 my $IDLE = 150;
-# How much of a conversation's end is read at first. A transcript can be hundreds of megabytes.
-my $BACKLOG = 4 * 1024 * 1024;
+# How much of a conversation's end is read at first. A transcript can be hundreds of megabytes, most of it never
+# shown: pictures, what a tool keeps of its result beside the result, records the agent files for itself. So the end
+# that is read is as long as $DECODE of what has to be decoded reaches back (decoding is what takes the time), and
+# never more than the last $BACKLOG of the file.
+my $DECODE = 3 * 1024 * 1024;
+my $BACKLOG = 64 * 1024 * 1024;
 # The longest parts sent: of a message, of a tool's input field, of a tool's result.
 my ($MAX_TEXT, $MAX_FIELD, $MAX_RESULT) = (200_000, 4_000, 6_000);
 
@@ -205,11 +209,40 @@ sub joined {
     return join("\n", map { !ref $_ ? $_ : defined $_->{text} ? $_->{text} : '[' . ($_->{type} // '?') . ']' } @$c);
 }
 
+# A JSON value, whatever is nested in it.
+my $STRING = qr/"(?:[^"\\]++|\\.)*+"/s;
+my $VALUE = qr/(?<v>$STRING|\{(?:[^{}\[\]"]++|$STRING|(?&v))*+\}|\[(?:[^{}\[\]"]++|$STRING|(?&v))*+\]|[^,}\]\s]++)/s;
+
+# Whether a line of Claude Code's transcript can say anything here. Most of its attachments and system records are
+# notes to the agent itself; only a message typed while it worked and a compaction are shown.
+sub claude_speaks {
+    return 0 unless $_[0] =~ /"type":"(?:user|assistant|attachment|system)"/;
+    return 0 if $_[0] =~ /\A\{[^{}]{0,400}?"type":"attachment"/ && $_[0] !~ /"queued_command"/;
+    return 0 if $_[0] =~ /\A\{[^{}]{0,400}?"type":"system"/ && $_[0] !~ /"compact_boundary"/;
+    return 1;
+}
+
+# Takes out of a line of Claude Code's transcript, in place, what is never sent: a picture's bytes, a thought and its
+# signature, and what a tool keeps of its result beside the result itself. So they are not decoded either.
+sub claude_lean {
+    $_[0] =~ s/"(data|base64|signature)":"[A-Za-z0-9+\/=]{256,}"/"$1":""/g;
+    $_[0] =~ s/"type":"thinking","thinking":$STRING/"type":"thinking","thinking":""/g;
+    $_[0] =~ s/"toolUseResult":$VALUE/"toolUseResult":0/;
+}
+
+# How much of a line has to be decoded: what the budget of the first read counts.
+sub weight {
+    return length $_[0] unless $agent eq 'claude';
+    return 0 unless claude_speaks($_[0]);
+    my $l = $_[0];
+    claude_lean($l);
+    return length $l;
+}
+
 sub claude_line {
     my ($l) = @_;
-    return unless $l =~ /"type":"(?:user|assistant|attachment|system)"/;
-    # A picture's bytes are not sent, so they are not decoded either.
-    $l =~ s/"data":"[A-Za-z0-9+\/=]{256,}"/"data":""/g;
+    return unless claude_speaks($l);
+    claude_lean($l);
     my $o = eval { $in->decode($l) } or return;
     dated($o);
     return if $o->{isSidechain} || $o->{isMeta};
@@ -395,23 +428,49 @@ sub start_ {
     $inode = (stat $h)[1];
     my $size = -s $h;
     say_({ t => 'open', agent => $agent, session => $session });
-    if ($size > $BACKLOG) {
-        seek($h, $size - $BACKLOG, 0);
-        $at = $size - $BACKLOG;
-        # agy pairs a result with its call by their order, so it starts at a turn; a half line goes either way.
-        while (defined(my $skip = <$h>)) {
-            $at += length $skip;
-            last unless $agent eq 'agy';
-            my $here = tell $h;
-            my $next = <$h>;
-            last unless defined $next;
-            seek($h, $here, 0);
-            last if $next =~ /"type":"USER_INPUT"/;
+    $at = first_line($h, $size);
+    if ($at > 0) {
+        seek($h, $at, 0);
+        # agy pairs a result with its call by their order, so it starts at a turn.
+        while ($agent eq 'agy' && defined(my $line = <$h>)) {
+            last if $line =~ /"type":"USER_INPUT"/;
+            $at += length $line;
         }
         say_({ t => 'cut' });
     }
     more_();
     say_({ t => 'ready' });
+}
+
+# Where the first read of a file $size long begins: the start of the earliest line that the lines after it leave room
+# for, counted back from the end by what each has to have decoded (weight). 0 is the whole file.
+sub first_line {
+    my ($h, $size) = @_;
+    my $floor = $size > $BACKLOG ? $size - $BACKLOG : 0;
+    my ($pos, $head, $sum, $first) = ($size, '', 0, $size);
+    while ($pos > $floor) {
+        my $n = $pos - $floor < 1024 * 1024 ? $pos - $floor : 1024 * 1024;
+        $pos -= $n;
+        seek($h, $pos, 0);
+        my $got = read($h, my $chunk, $n);
+        return $first unless defined $got && $got == $n;
+        $chunk .= $head;
+        # What is before the first line end belongs to a line that began earlier, unless this is the file's start.
+        my $whole = $pos > 0 ? index($chunk, "\n") + 1 : 0;
+        if ($pos > 0 && $whole == 0) { $head = $chunk; next }
+        $head = substr($chunk, 0, $whole);
+        my $end = length $chunk;
+        while ($end > $whole) {
+            my $from = $end - 1 > $whole ? rindex($chunk, "\n", $end - 2) + 1 : $whole;
+            $from = $whole if $from < $whole;
+            $sum += weight(substr($chunk, $from, $end - $from));
+            return $first if $sum > $DECODE && $first < $size;
+            $first = $pos + $from;
+            $end = $from;
+        }
+    }
+    # A line that began before the last $BACKLOG is left out with what is before it.
+    return $first;
 }
 
 # The lines written since; a line still being written waits for its end.

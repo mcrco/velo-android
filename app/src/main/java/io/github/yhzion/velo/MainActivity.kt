@@ -46,6 +46,7 @@ import io.github.yhzion.velo.ui.RexLinks
 import io.github.yhzion.velo.ui.asText
 import io.github.yhzion.velo.ui.settingsStart
 import io.github.yhzion.velo.ui.OpeningView
+import io.github.yhzion.velo.ui.CameraRing
 import io.github.yhzion.velo.ui.Splash
 import io.github.yhzion.velo.ui.SplashSeen
 import io.github.yhzion.velo.ui.StartOpening
@@ -160,6 +161,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Screens(gate)
                             }
+                            // Over the screens: the ring round the camera's hole while a chat is syncing.
+                            CameraRing()
                             // Over the screens, which start under it: the start screen or the workspace is ready when it goes.
                             if (splash) Splash(animatorScale = animatorScale()) { splash = false }
                         } }
