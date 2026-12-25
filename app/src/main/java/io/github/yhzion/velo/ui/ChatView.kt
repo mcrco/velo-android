@@ -190,7 +190,7 @@ internal fun ChatScreen(
             // Under the bar there is no line, nor over the message box: what is scrolled there goes out.
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 Messages(chat, heading, working, onTerminal, onReconnect, onLinkOnce, Modifier.fillMaxSize().fadesOut(c.surface, VeloTheme.space.s16, top = !header))
-                // Over the fade of the top edge, which would put out the glow where it is brightest.
+                // Over the fade of the top edge, which would put out the word.
                 Syncing(connected && !chat.unreachable && !chat.current && chat.log != null, rememberAnimatorScale(), Modifier.align(Alignment.TopCenter))
             }
             // What is on screen is old, and nothing else says so; with nothing on screen, the empty chat does.
@@ -385,17 +385,17 @@ private fun Entry(item: ChatItem, chat: ChatPane, live: Boolean, onLink: (String
 /** How long the conversation is read before that is shown: a quick one passes unseen, and nothing flickers. */
 internal const val SyncingShownAfterMs = 400L
 
-/** How deep the glow over a conversation being read reaches down. */
-private val SyncingGlowDepth = 160.dp
-
-/** One breath of that glow, in and out. */
-private const val SyncingBreathMs = 2_400
+/** How deep the veil over a conversation being read reaches down, and how much of that it covers whole: the word's line. */
+private val SyncingVeilDepth = 112.dp
+private const val SyncingVeilWhole = 0.4f
 
 /**
- * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. A soft
- * veil of the chat's own ground colour comes down from its top edge and breathes, so what is said under it fades into
- * the page and back, after
- * [SyncingShownAfterMs], and goes as soon as the whole conversation is in. With animations off it holds still.
+ * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. The top
+ * of the chat clears into its own ground colour and says so there, as the working line says what the agent does: the
+ * ring that turns and "Syncing", a band of light going over the word. It comes after [SyncingShownAfterMs], so a quick
+ * read passes unseen, and goes as soon as the whole conversation is in. With animations off it holds still.
+ *
+ * A veil alone, however deep, read as the fade the top edge always has: the word is what says it.
  */
 @Composable
 internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
@@ -405,27 +405,26 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
         shown = syncing
     }
     val moves = animates(motion)
-    // The chat's own ground: the newest lines under it fade into the page and come back as it breathes out.
-    val tint = VeloTheme.surface.surface
-    val (least, most) = 0.4f to 1f
+    val c = VeloTheme.surface
+    val tint = c.surface
     val there by animateFloatAsState(if (shown) 1f else 0f, if (moves) tween(if (shown) 450 else 350, easing = FastOutSlowInEasing) else snap(), label = "sync")
     if (there == 0f) return
-    val breath = if (moves) rememberInfiniteTransition(label = "sync-breath")
-        .animateFloat(0f, 1f, infiniteRepeatable(tween(SyncingBreathMs / 2, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
-    else null
-    Box(modifier.fillMaxWidth().height(SyncingGlowDepth).testTag("chat-syncing")
+    val drop = VeloTheme.space.s8
+    Box(modifier.fillMaxWidth().height(SyncingVeilDepth).testTag("chat-syncing")
         .clearAndSetSemantics { contentDescription = "Syncing newer messages"; liveRegion = LiveRegionMode.Polite }
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithCache {
-            val down = Brush.verticalGradient(0f to tint, 0.5f to tint.copy(alpha = 0.75f), 1f to tint.copy(alpha = 0f))
-            // Strongest in the middle and fainter at the sides: a glow, not a band.
-            val across = Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.5f to Color.Black, 1f to Color.Black.copy(alpha = 0.45f))
-            onDrawBehind {
-                val b = breath?.value ?: 0.5f
-                drawRect(down, alpha = there * (least + (most - least) * b))
-                drawRect(across, blendMode = BlendMode.DstIn)
-            }
-        })
+            // Whole behind the word, so nothing shows through it, then less and less: no line of the conversation is cut.
+            val down = Brush.verticalGradient(0f to tint, SyncingVeilWhole to tint, 0.7f to tint.copy(alpha = 0.5f), 1f to tint.copy(alpha = 0f))
+            onDrawBehind { drawRect(down, alpha = there) }
+        }, contentAlignment = Alignment.TopCenter) {
+        // It comes down into its place as the veil comes.
+        Row(Modifier.padding(top = VeloTheme.space.s12).graphicsLayer { alpha = there; translationY = -(1f - there) * drop.toPx() },
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(VeloTheme.medium(14.dp))) { RunningRing(c.secondary, moves) }
+            Text("Syncing", Modifier.padding(start = VeloTheme.space.s8).then(if (moves) Modifier.shimmers(c.text) else Modifier), color = c.secondary,
+                style = VeloTheme.type.caption, maxLines = 1)
+        }
+    }
 }
 
 /** The widest the conversation is. */

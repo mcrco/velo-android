@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.51.0 - 2026-12-25
+
+### Changed
+
+- Chat: while a conversation is still catching up, the top of the chat says "Syncing" beside a turning ring, with the same light running over the word as over the working line. The veil under it is shorter and holds still: on its own it was too easy to miss.
+
 ## 2.50.0 - 2026-12-25
 
 ### Changed
