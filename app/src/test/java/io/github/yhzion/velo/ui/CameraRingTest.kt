@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -27,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The ring round the camera's hole while a chat is syncing: which cutouts are a hole, and what is drawn round one. */
+/** The light round the camera's hole while a chat is syncing: which cutouts are a hole, how the light moves, and what is drawn. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w393dp-h894dp-420dpi")
@@ -102,5 +104,53 @@ class CameraRingTest {
         // The test's screen has no cutout: the chat does not ask, and nothing is drawn over the screens.
         assertEquals(0, CameraRingAsks.count)
         compose.onNodeWithTag("camera-ring").assertDoesNotExist()
+        compose.onNodeWithTag("chat-syncing-light", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun onAScreenWithAHoleTheChatDrawsNoLightOfItsOwnAndAsksForTheOneRoundTheCamera() {
+        val hole = CameraHole(100f, 60f, 30f)
+        compose.mainClock.autoAdvance = false
+        compose.setContent { VeloTheme { Box { Syncing(true, motion = 0f, Modifier, hole); CameraRing(hole, motion = 0f) } } }
+        compose.mainClock.advanceTimeBy(SyncingShownAfterMs + 500)
+        settle()
+        assertEquals(1, CameraRingAsks.count)
+        compose.onNodeWithTag("camera-ring").assertExists()
+        // A screen reader is still told, in the chat.
+        compose.onNodeWithTag("chat-syncing").assertContentDescriptionEquals("Syncing newer messages")
+        compose.onNodeWithTag("chat-syncing-light", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun theLightGoesRoundInBeatsQuickInTheMiddleOfEachAndNeverBack() {
+        var last = syncHead(0f)
+        for (ms in 1..3 * SyncBeatMs) {
+            val at = syncHead(ms.toFloat())
+            assertTrue("at $ms ms", at >= last)
+            last = at
+        }
+        // A beat takes it once round and a third of the way further, so three bring it back to where it began.
+        assertEquals(480f, syncHead(SyncBeatMs.toFloat()), 0.01f)
+        assertEquals(0f, syncLight(3f * SyncBeatMs).head, 0.01f)
+        // It is not at one speed: its quickest tenth of a beat takes it several times as far as its first.
+        val tenth = SyncBeatMs / 10f
+        val went = (0 until 10).map { syncHead((it + 1) * tenth) - syncHead(it * tenth) }
+        assertTrue("$went", went.max() > 3 * went.first() && went.max() > 3 * went.last())
+        assertTrue("quickest before the middle, a long settling after", went.indexOf(went.max()) in 2..4)
+    }
+
+    @Test fun theLightsTailIsLongWhileItIsQuickAndItsWaveLeavesOnceABeat() {
+        val beat = (0 until SyncBeatMs step 10).map { syncLight(it.toFloat()) }
+        // Gathered where the beat starts (about a tenth of the ring), drawn out to well over half of it where the
+        // light is quickest, and never the whole ring.
+        assertTrue("${beat.first().tail}", beat.first().tail < 45f)
+        assertTrue("${beat.maxOf { it.tail }}", beat.maxOf { it.tail } in 180f..300f)
+        // The wave is away from the ring for part of each beat only, and starts from the ring once.
+        assertTrue(beat.any { it.wave == 1f })
+        assertEquals(1, beat.zipWithNext().count { (was, now) -> now.wave < was.wave })
+        assertTrue(beat.all { it.wave in 0f..1f })
+        // The same from beat to beat.
+        assertEquals(syncLight(250f).tail, syncLight(250f + SyncBeatMs).tail, 0.5f)
+        assertEquals(syncLight(250f).wave, syncLight(250f + SyncBeatMs).wave, 0.001f)
+        // With animations off: the head at twelve, a long tail, no wave.
+        assertEquals(SyncLight(0f, 270f, 1f), StillSyncLight)
     }
 }

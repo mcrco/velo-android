@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The chat's word that what it shows may not be the end of the conversation yet. */
+/** The chat's sign that what it shows may not be the end of the conversation yet. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ChatSyncingTest {
@@ -43,10 +43,10 @@ class ChatSyncingTest {
 
         syncing = true
         compose.mainClock.advanceTimeBy(SyncingShownAfterMs + 500)
-        // It says so in a word, which is drawn; a screen reader gets the one thing the cue says, not the word again.
+        // It says so with a light, not a word; a screen reader is told in words.
         compose.onNodeWithTag("chat-syncing").assertIsDisplayed().assertContentDescriptionEquals("Syncing newer messages")
-        compose.onNodeWithText("Syncing", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Syncing").assertDoesNotExist()
+        compose.onNodeWithTag("chat-syncing-light", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Syncing", useUnmergedTree = true).assertDoesNotExist()
 
         syncing = false
         compose.mainClock.advanceTimeBy(1_000)

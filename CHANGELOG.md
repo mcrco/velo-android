@@ -4,6 +4,13 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.53.0 - 2026-12-26
+
+### Changed
+
+- Chat: the syncing light round the camera hole no longer turns at one speed. It goes round in beats: a quick sweep with a long tail, then it slows and gathers into a bead while a soft wave leaves the ring.
+- Chat: the word "Syncing" is gone from the top of the chat. On a phone with a camera hole the light round it says it, and nothing is drawn over the conversation. On any other screen the same light shows at the top of the chat. A screen reader is still told in words.
+
 ## 2.52.0 - 2026-12-25
 
 ### Added

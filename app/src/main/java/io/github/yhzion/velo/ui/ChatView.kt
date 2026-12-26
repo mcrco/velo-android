@@ -385,21 +385,25 @@ private fun Entry(item: ChatItem, chat: ChatPane, live: Boolean, onLink: (String
 /** How long the conversation is read before that is shown: a quick one passes unseen, and nothing flickers. */
 internal const val SyncingShownAfterMs = 400L
 
-/** How deep the veil over a conversation being read reaches down, and how much of that it covers whole: the word's line. */
-private val SyncingVeilDepth = 112.dp
-private const val SyncingVeilWhole = 0.4f
+/** How deep the veil under the chat's own syncing light reaches down, and how much of that it covers whole: the light's place. */
+private val SyncingVeilDepth = 88.dp
+private const val SyncingVeilWhole = 0.45f
+
+/** The chat's own syncing light: the box it is drawn in, its line, and how far its wave goes out from its ring. */
+private val SyncingLightBox = 30.dp
+private val SyncingLightLine = 1.5.dp
+private val SyncingLightWave = 4.dp
 
 /**
- * Over the conversation while it is read anew ([ChatPane.current]): what is shown may not be the end of it yet. The top
- * of the chat clears into its own ground colour and says so there, as the working line says what the agent does: the
- * ring that turns and "Syncing", a band of light going over the word. It comes after [SyncingShownAfterMs], so a quick
- * read passes unseen, and goes as soon as the whole conversation is in. With animations off it holds still. Where the
- * screen has a camera's hole at its top, the ring goes round that and the word stands alone ([CameraRing]).
- *
- * A veil alone, however deep, read as the fade the top edge always has: the word is what says it.
+ * While the conversation is read anew ([ChatPane.current]): what is shown may not be the end of it yet. A light says so
+ * without a word ([drawSyncLight]): it goes round in beats, quick and then slow, and a wave leaves its ring on each. On
+ * a screen with a camera's [hole] at its top the light goes round that, over every screen ([CameraRing]), and nothing
+ * is drawn in the chat. On any other the top of the chat clears into its own ground colour and the light is there. It
+ * comes after [SyncingShownAfterMs], so a quick read passes unseen, and goes as soon as the whole conversation is in.
+ * With animations off it holds still. A screen reader is told in words either way.
  */
 @Composable
-internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
+internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier, hole: CameraHole? = rememberCameraHole()) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(syncing) {
         if (syncing) delay(SyncingShownAfterMs)
@@ -409,24 +413,24 @@ internal fun Syncing(syncing: Boolean, motion: Float, modifier: Modifier) {
     val c = VeloTheme.surface
     val tint = c.surface
     val there by animateFloatAsState(if (shown) 1f else 0f, if (moves) tween(if (shown) 450 else 350, easing = FastOutSlowInEasing) else snap(), label = "sync")
-    // On a screen with a camera's hole at its top the ring goes round that, over every screen ([CameraRing]): one ring.
-    val hole = rememberCameraHole()
     if (shown && hole != null) AsksForCameraRing()
     if (there == 0f) return
     val drop = VeloTheme.space.s8
     Box(modifier.fillMaxWidth().height(SyncingVeilDepth).testTag("chat-syncing")
         .clearAndSetSemantics { contentDescription = "Syncing newer messages"; liveRegion = LiveRegionMode.Polite }
         .drawWithCache {
-            // Whole behind the word, so nothing shows through it, then less and less: no line of the conversation is cut.
+            // Whole behind the light, so nothing shows through it, then less and less: no line of the conversation is cut.
             val down = Brush.verticalGradient(0f to tint, SyncingVeilWhole to tint, 0.7f to tint.copy(alpha = 0.5f), 1f to tint.copy(alpha = 0f))
-            onDrawBehind { drawRect(down, alpha = there) }
+            onDrawBehind { if (hole == null) drawRect(down, alpha = there) }
         }, contentAlignment = Alignment.TopCenter) {
+        if (hole != null) return@Box
+        val ms = if (moves) rememberSyncLightMs() else null
         // It comes down into its place as the veil comes.
-        Row(Modifier.padding(top = VeloTheme.space.s12).graphicsLayer { alpha = there; translationY = -(1f - there) * drop.toPx() },
-            verticalAlignment = Alignment.CenterVertically) {
-            if (hole == null) Box(Modifier.padding(end = VeloTheme.space.s8).size(VeloTheme.medium(14.dp))) { RunningRing(c.secondary, moves) }
-            Text("Syncing", if (moves) Modifier.shimmers(c.text) else Modifier, color = c.secondary,
-                style = VeloTheme.type.caption, maxLines = 1)
+        Canvas(Modifier.padding(top = VeloTheme.space.s8).size(VeloTheme.medium(SyncingLightBox)).testTag("chat-syncing-light")
+            .graphicsLayer { alpha = there; translationY = -(1f - there) * drop.toPx() }) {
+            val line = SyncingLightLine.toPx()
+            val reach = SyncingLightWave.toPx()
+            drawSyncLight(center, size.minDimension / 2 - reach - line, line, reach, c.text, ms?.let { syncLight(it.value) } ?: StillSyncLight, 1f)
         }
     }
 }
