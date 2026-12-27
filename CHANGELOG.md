@@ -4,6 +4,20 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.54.0 - 2026-12-26
+
+### Added
+
+- Settings → Appearance → **Syncing animation**: pick how the syncing light moves. **Wave**, the default, is water flowing along the edge of the camera hole, with crests that rise and fall as they go round. **Spin** is one light going round with a tail, quick and then slow.
+
+### Changed
+
+- Chat: the syncing light does one thing at a time. The ripple that left the ring on every beat is gone.
+
+### Fixed
+
+- Chat: the syncing light sits on the edge of the camera hole. There was a gap between the two.
+
 ## 2.53.0 - 2026-12-26
 
 ### Changed

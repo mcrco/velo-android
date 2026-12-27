@@ -323,8 +323,9 @@ class SettingsScrollFocusTest(private val width: ScanWidth) {
             val content = bounds("appearance-content").bottom - bounds("settings-page-title").top
             val margin = bounds("appearance-content").bottom - bounds("appearance-terminal-group").bottom
             assertEquals("Appearance bottom inset", 24f, margin.value, .5f)
-            // A fifth of the viewport over it, and a row more for the Theme row (Appearance → Theme).
-            assertTrue("Appearance: $content in $viewport", content <= viewport * 1.3f)
+            // A fifth of the viewport over it, and a row more each for the Theme row (Appearance → Theme) and the
+            // Syncing animation row.
+            assertTrue("Appearance: $content in $viewport", content <= viewport * 1.4f)
         }
     }
 

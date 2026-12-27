@@ -47,6 +47,7 @@ import io.github.yhzion.velo.ui.asText
 import io.github.yhzion.velo.ui.settingsStart
 import io.github.yhzion.velo.ui.OpeningView
 import io.github.yhzion.velo.ui.CameraRing
+import io.github.yhzion.velo.ui.LocalSyncStyle
 import io.github.yhzion.velo.ui.Splash
 import io.github.yhzion.velo.ui.SplashSeen
 import io.github.yhzion.velo.ui.StartOpening
@@ -143,7 +144,8 @@ class MainActivity : ComponentActivity() {
                 HoldWindowInsets()
                 val keepScreenOn = app.settings.keepScreenOn
                 SideEffect { root.keepScreenOn = keepScreenOn }
-                CompositionLocalProvider(LocalBackdropSource provides backdrop, LocalKeyLiftBoost provides NativeKeyLiftBoost) {
+                CompositionLocalProvider(LocalBackdropSource provides backdrop, LocalKeyLiftBoost provides NativeKeyLiftBoost,
+                    LocalSyncStyle provides app.settings.syncStyle) {
                     VeloTheme(size = app.settings.uiSize, paneHighlight = app.settings.paneHighlight.override?.let(::opaque)) {
                         // The Haptic feedback setting, for the library's own haptics too (#309).
                         ProvideHaptics(app.settings.haptics) { run {
@@ -161,7 +163,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Screens(gate)
                             }
-                            // Over the screens: the ring round the camera's hole while a chat is syncing.
+                            // Over the screens: the light on the edge of the camera's hole while a chat is syncing.
                             CameraRing()
                             // Over the screens, which start under it: the start screen or the workspace is ready when it goes.
                             if (splash) Splash(animatorScale = animatorScale()) { splash = false }

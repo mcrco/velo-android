@@ -104,6 +104,7 @@ class AppearancePagesTest {
         beside("appearance-theme")
         beside("appearance-size")
         beside("appearance-pane-style")
+        beside("appearance-syncing")
         beside("appearance-font-size", "slider")
         beside("appearance-line-height", "slider")
         compose.runOnIdle { session.select(SettingsCategory.Workspace) }
@@ -118,8 +119,8 @@ class AppearancePagesTest {
         beside("workspace-rail-position")
         beside("workspace-minimized", "menu")
         beside("workspace-last-tab")
-        // 790 before the Theme row (Appearance → Theme), and that row.
-        assertTrue("Appearance $appearance", appearance.bottom - appearance.top <= 850.dp)
+        // 790 before the Theme row (Appearance → Theme), that row, and the Syncing animation row.
+        assertTrue("Appearance $appearance", appearance.bottom - appearance.top <= 910.dp)
         assertTrue("Workspace $workspace", workspace.bottom - workspace.top <= 700.dp)
         compose.onNodeWithContentDescription("Grid").performClick()
         compose.onNode(isSelectable() and hasContentDescription("Keep the session")).assertIsSelected()
@@ -212,6 +213,22 @@ class AppearancePagesTest {
                 cells[i].assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
             }
         }
+    }
+
+    @Test fun theSyncingAnimationIsAWaveUntilAnotherIsPickedAndThePickIsKept() {
+        show()
+        // The cell that is picked is the one a screen reader is told is selected.
+        fun picked(name: String) = compose.onNode(isSelectable() and hasContentDescription(name) and hasAnyAncestor(hasTestTag("appearance-syncing-options")))
+        assertEquals(SyncStyle.Wave, fake.settings.syncStyle)
+        picked("Wave").assertIsSelected()
+        picked("Spin").assertIsNotSelected().performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(SyncStyle.Spin, fake.settings.syncStyle)
+        picked("Spin").assertIsSelected()
+        // Kept where the settings are: read again, it is still the pick.
+        assertEquals("spin", fake.context.getSharedPreferences("fidelity-settings", 0).getString("syncStyle", null))
+        compose.runOnIdle { fake.settings.saveSyncStyle(SyncStyle.Wave) }
+        picked("Wave").assertIsSelected()
     }
 
     @Test fun openingCursorSendsNothingAndChangingMotionPushesTheEffectiveSwitch() {

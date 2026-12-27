@@ -27,6 +27,7 @@ import io.github.yhzion.velo.core.isSshLocator
 import io.github.yhzion.velo.core.checkJump
 import io.github.yhzion.velo.core.sshHostPort
 import io.github.yhzion.velo.ui.CapsuleCorner
+import io.github.yhzion.velo.ui.SyncStyle
 import io.github.yhzion.velo.ui.BoldBright
 import io.github.yhzion.velo.ui.FUNCTION_KEY_CODES
 import io.github.yhzion.velo.ui.JoystickDelay
@@ -258,6 +259,9 @@ class Settings internal constructor(
     /** Agents whose conversation Velo can read open as a chat (Workspace → Agent chat); off, as their terminals. */
     var agentChat by mutableStateOf(prefs.getBoolean("agentChat", true))
         private set
+    /** How the light that says a chat is syncing moves (Settings, Appearance, Syncing animation): a wave until chosen. */
+    var syncStyle by mutableStateOf(SyncStyle.parse(prefs.getString("syncStyle", null)))
+        private set
     /** Settings › Keyboard › Typing › Open keyboard from its button only (#654): a tap on a pane only selects it. Off until turned on. */
     var keyboardButtonOnly by mutableStateOf(prefs.getBoolean("keyboardButtonOnly", false))
         private set
@@ -437,6 +441,7 @@ class Settings internal constructor(
     fun saveHaptics(v: Boolean) { haptics = v; prefs.edit().putBoolean("haptics", v).apply() }
     fun saveKeepKeyboard(v: Boolean) { keepKeyboard = v; prefs.edit().putBoolean("keepKeyboard", v).apply() }
     fun saveAgentChat(v: Boolean) { agentChat = v; prefs.edit().putBoolean("agentChat", v).apply() }
+    fun saveSyncStyle(v: SyncStyle) { syncStyle = v; prefs.edit().putString("syncStyle", v.saved).apply() }
     fun saveKeyboardButtonOnly(v: Boolean) { keyboardButtonOnly = v; prefs.edit().putBoolean("keyboardButtonOnly", v).apply() }
     fun saveKeySounds(v: Boolean) { keySounds = v; prefs.edit().putBoolean("keySounds", v).apply(); onKeySoundSetting() }
     fun saveKeySound(v: String) { keySound = v; prefs.edit().putString("keySound", v).apply(); onKeySoundSetting() }

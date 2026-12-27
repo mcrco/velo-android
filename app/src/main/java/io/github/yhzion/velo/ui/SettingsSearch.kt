@@ -124,6 +124,8 @@ internal val SettingsCatalog: List<SettingEntry> = listOf(
     SettingEntry("Pane style", "창 스타일", Appearance, tag = "appearance-pane-style", words = "padding, compact, comfortable, 여백"),
     SettingEntry("Show coding agents as a chat", "코딩 에이전트를 채팅으로 보기", Appearance, tag = "appearance-agent-chat", subtitle = AgentChatCaption,
         words = "chat, agent, claude, codex, antigravity, agy, markdown, conversation, 채팅, 대화, 에이전트"),
+    SettingEntry(SYNCING_ANIMATION, "동기화 애니메이션", Appearance, tag = "appearance-syncing",
+        words = "sync, wave, spin, spinner, camera, hole punch, loading, chat, 동기화, 물결, 카메라"),
     SettingEntry("Highlight color", "강조 색", Appearance, SettingsLevel.Highlight, words = "accent, active pane, colour, 활성 창, 색상, 하이라이트"),
     SettingEntry("Custom color", "사용자 지정 색", Appearance, SettingsLevel.Highlight, "appearance-highlight-picker",
         words = "custom, highlight, color picker, saturation, brightness, 사용자 지정, 색상 선택",

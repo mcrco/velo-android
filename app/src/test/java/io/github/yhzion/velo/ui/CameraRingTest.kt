@@ -28,8 +28,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
-/** The light round the camera's hole while a chat is syncing: which cutouts are a hole, how the light moves, and what is drawn. */
+/** The light on the edge of the camera's hole while a chat is syncing: which cutouts are a hole, how each style moves, and what is drawn. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w393dp-h894dp-420dpi")
@@ -64,12 +68,12 @@ class CameraRingTest {
         assertNull(cameraHole(507f, 33f, 573f, 99f, 0))
     }
 
-    @Test fun theRingIsDrawnRoundTheHoleOnlyWhileAChatAsksForIt() {
+    @Test fun theLightThatGoesRoundIsDrawnOnTheHolesEdgeOnlyWhileAChatAsksForIt() {
         val hole = CameraHole(100f, 60f, 30f)
         compose.mainClock.autoAdvance = false
         compose.setContent {
             VeloTheme {
-                Box(Modifier.testTag("screen").size(200.dp, 120.dp).background(Color.Blue)) { CameraRing(hole, motion = 0f) }
+                Box(Modifier.testTag("screen").size(200.dp, 120.dp).background(Color.Blue)) { CameraRing(hole, motion = 0f, style = SyncStyle.Spin) }
             }
         }
         compose.mainClock.advanceTimeBy(500)
@@ -80,20 +84,52 @@ class CameraRingTest {
         compose.onNodeWithTag("camera-ring").assertExists()
         val image = compose.onNodeWithTag("screen").captureToImage().asAndroidBitmap()
         val blue = Color.Blue.toArgb()
-        // The hole itself and the screen away from it are left as they are; the ring is just outside the hole.
+        // The middle of the hole and the screen away from it are left as they are.
         assertEquals(blue, image.getPixel(100, 60))
-        assertEquals(blue, image.getPixel(100, 60 - 24))
         assertEquals(blue, image.getPixel(170, 60))
         assertEquals(blue, image.getPixel(10, 10))
-        // Still, its light's head is at twelve o'clock and its tail runs back from there, anticlockwise.
-        val line = image.density / 160f * 2
-        val out = (30f + line + line / 2).toInt()
+        // Still, its head is at twelve o'clock, just outside the edge, and its tail runs back from there, anticlockwise.
+        val line = image.density / 160f * 1.5f
+        val out = (30f + line / 2).toInt()
         assertNotEquals("the head", blue, image.getPixel(100, 60 - out))
         assertNotEquals("the tail, at nine", blue, image.getPixel(100 - out, 60))
+        // It starts under the edge: no gap shows where the screen's real hole is smaller than the one it reports.
+        assertNotEquals("at the edge", blue, image.getPixel(100 - 30, 60))
+        assertNotEquals("under the edge", blue, image.getPixel(100 - 24, 60))
 
         CameraRingAsks.count--
         settle()
         compose.onNodeWithTag("camera-ring").assertDoesNotExist()
+    }
+
+    @Test fun theWaveIsWaterAllRoundTheHolesEdgeAndNoHigherThanItsCrests() {
+        val hole = CameraHole(100f, 60f, 30f)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            VeloTheme {
+                Box(Modifier.testTag("screen").size(200.dp, 120.dp).background(Color.Blue)) { CameraRing(hole, motion = 0f, style = SyncStyle.Wave) }
+            }
+        }
+        CameraRingAsks.count++
+        settle()
+        val image = compose.onNodeWithTag("screen").captureToImage().asAndroidBitmap()
+        val blue = Color.Blue.toArgb()
+        /** Whether anything is drawn [far] px from the hole's middle, [degrees] clockwise from twelve. */
+        fun drawn(far: Float, degrees: Int): Boolean {
+            val angle = degrees * PI / 180
+            return image.getPixel((100 + far * sin(angle)).roundToInt(), (60 - far * cos(angle)).roundToInt()) != blue
+        }
+        val round = 0 until 360 step 5
+        assertEquals(blue, image.getPixel(100, 60))
+        // Water at the edge and under it the whole way round, so the wave is on the camera with no gap.
+        assertTrue(round.all { drawn(31f, it) })
+        assertTrue(round.all { drawn(24f, it) })
+        // Above its level, 1 dp outside the edge, it has crests and troughs.
+        val level = 30f + image.density / 160f
+        val high = round.count { drawn(level + 5f, it) }
+        assertTrue("$high of ${round.count()}", high in 1 until round.count())
+        // No crest is higher than 7 dp, which this screen has the room for.
+        assertTrue(round.none { drawn(level + image.density / 160f * 7f + 2f, it) })
     }
 
     @Test fun aScreenWithNoHoleGetsNoRingAndTheChatKeepsItsOwn() {
@@ -137,20 +173,43 @@ class CameraRingTest {
         assertTrue("quickest before the middle, a long settling after", went.indexOf(went.max()) in 2..4)
     }
 
-    @Test fun theLightsTailIsLongWhileItIsQuickAndItsWaveLeavesOnceABeat() {
+    @Test fun theLightsTailIsLongWhileItIsQuickAndShortWhereItRests() {
         val beat = (0 until SyncBeatMs step 10).map { syncLight(it.toFloat()) }
         // Gathered where the beat starts (about a tenth of the ring), drawn out to well over half of it where the
         // light is quickest, and never the whole ring.
         assertTrue("${beat.first().tail}", beat.first().tail < 45f)
         assertTrue("${beat.maxOf { it.tail }}", beat.maxOf { it.tail } in 180f..300f)
-        // The wave is away from the ring for part of each beat only, and starts from the ring once.
-        assertTrue(beat.any { it.wave == 1f })
-        assertEquals(1, beat.zipWithNext().count { (was, now) -> now.wave < was.wave })
-        assertTrue(beat.all { it.wave in 0f..1f })
         // The same from beat to beat.
         assertEquals(syncLight(250f).tail, syncLight(250f + SyncBeatMs).tail, 0.5f)
-        assertEquals(syncLight(250f).wave, syncLight(250f + SyncBeatMs).wave, 0.001f)
-        // With animations off: the head at twelve, a long tail, no wave.
-        assertEquals(SyncLight(0f, 270f, 1f), StillSyncLight)
+        // With animations off: the head at twelve and a long tail.
+        assertEquals(SyncLight(0f, 270f), StillSyncLight)
+    }
+
+    @Test fun theWaveHasCrestsAndTroughsClosesRoundTheRingAndComesBackAfterItsLoop() {
+        fun radians(degrees: Int) = (degrees * PI / 180).toFloat()
+        for (ms in listOf(0f, 700f, 3_333f, 5_950f)) {
+            val heights = (0 until 360).map { syncWave(radians(it), ms) }
+            assertTrue(heights.all { it in 0f..1f })
+            assertTrue("crests at $ms: ${heights.max()}", heights.max() > 0.5f)
+            assertTrue("troughs at $ms: ${heights.min()}", heights.min() < 0.15f)
+            assertEquals(syncWave(0.4f, ms), syncWave(0.4f + 2 * PI.toFloat(), ms), 0.001f)
+            assertEquals(syncWave(0.4f, ms), syncWave(0.4f, ms + SyncWaveLoopMs), 0.001f)
+        }
+    }
+
+    @Test fun theWaveFlowsClockwiseAlongTheEdge() {
+        fun radians(degrees: Int) = (degrees * PI / 180).toFloat()
+        for (from in listOf(1_000f, 2_500f, 4_000f)) {
+            // A moment later it is most like itself turned on some degrees clockwise: it flows, and does not only heave.
+            fun likeness(turned: Int) = (0 until 360).sumOf { (syncWave(radians(it - turned), from) * syncWave(radians(it), from + 150f)).toDouble() }
+            val turned = (-40..40).maxBy(::likeness)
+            assertTrue("from $from: $turned", turned in 8..30)
+        }
+    }
+
+    @Test fun aSavedStyleIsReadBackAndAMissingOrUnknownOneIsTheWave() {
+        for (style in SyncStyle.entries) assertEquals(style, SyncStyle.parse(style.saved))
+        assertEquals(SyncStyle.Wave, SyncStyle.parse(null))
+        assertEquals(SyncStyle.Wave, SyncStyle.parse("ripple"))
     }
 }

@@ -91,6 +91,12 @@ internal fun AppearanceSettings(host: SettingsHost, openFont: () -> Unit) {
             }
             GroupDivider()
             SwitchRow("Show coding agents as a chat", s.agentChat, s::saveAgentChat, subtitle = AgentChatCaption, tag = "appearance-agent-chat")
+            GroupDivider()
+            // What a chat shows while it catches up on its conversation: round the camera's hole where the screen has one.
+            SettingRow(SYNCING_ANIMATION, tag = "appearance-syncing") {
+                VeloSegmented(SyncStyle.entries, s.syncStyle, { it.name }, Modifier.testTag("appearance-syncing-options"),
+                    optionTag = { "appearance-syncing-${it.saved}" }, onPick = s::saveSyncStyle)
+            }
         }
         GroupHeader("Terminal", Modifier.testTag("appearance-terminal-header"))
         GroupCard(Modifier.testTag("appearance-terminal-group")) {
@@ -392,3 +398,4 @@ private fun CursorThicknessSetting(host: SettingsHost, motion: Float) {
 private const val CursorThicknessName = "Thickness"
 
 internal const val AgentChatCaption = "The terminal stays one tap away."
+internal const val SYNCING_ANIMATION = "Syncing animation"

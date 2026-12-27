@@ -139,6 +139,7 @@ class SettingsSearchReachTest {
         "Theme" to route(Appearance, setting = "appearance-theme"),
         "Size" to route(Appearance, setting = "appearance-size"),
         "Show coding agents as a chat" to route(Appearance, setting = "appearance-agent-chat"),
+        "Syncing animation" to route(Appearance, setting = "appearance-syncing"),
         "Pane style" to route(Appearance, setting = "appearance-pane-style"),
         "Highlight color" to route(Appearance, Highlight),
         "Custom color" to route(Appearance, Highlight, "appearance-highlight-picker"),
