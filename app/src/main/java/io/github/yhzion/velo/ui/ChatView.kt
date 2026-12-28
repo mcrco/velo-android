@@ -393,7 +393,7 @@ private const val SyncingVeilWhole = 0.45f
 private val SyncingLightBox = 30.dp
 private val SyncingLightRing = 8.dp
 private val SyncingLightLine = 1.5.dp
-private val SyncingLightRise = 4.dp
+private val SyncingLightRise = 2.5.dp
 
 /**
  * While the conversation is read anew ([ChatPane.current]): what is shown may not be the end of it yet. A light says so

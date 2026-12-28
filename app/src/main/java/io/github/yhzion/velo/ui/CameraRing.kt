@@ -134,7 +134,7 @@ internal val LocalSyncStyle = compositionLocalOf { SyncStyle.Wave }
  */
 private val CameraLine = 1.5.dp
 private val CameraLevel = 1.dp
-private val CameraRise = 7.dp
+private val CameraRise = 3.5.dp
 
 /**
  * The light is drawn from this share of the hole's radius outwards, so under the hole too. The screen has nothing to

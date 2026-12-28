@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.56.0 - 2026-12-27
+
+### Changed
+
+- Chat: the syncing wave stands half as high off the camera hole, so it hugs the hole and no longer sticks out of it.
+
 ## 2.55.0 - 2026-12-27
 
 ### Changed

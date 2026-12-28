@@ -106,7 +106,7 @@ class CameraRingTest {
         compose.onNodeWithTag("camera-ring").assertDoesNotExist()
     }
 
-    @Test fun theWaveIsWaterAllRoundTheHolesEdgeWithOneCrestNoHigherThanSevenDp() {
+    @Test fun theWaveIsWaterAllRoundTheHolesEdgeWithOneLowCrest() {
         val hole = CameraHole(100f, 60f, 30f)
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -131,11 +131,11 @@ class CameraRingTest {
         // Above its level, 1 dp outside the edge, it has one crest: still, that stands at twelve, and the rest is flat.
         val dp = image.density / 160f
         val level = 30f + dp
-        assertTrue("the crest's top", drawn(level + 5f * dp, 0))
-        val high = round.filter { drawn(level + 3f * dp, it) }
+        assertTrue("the crest's top", drawn(level + 2.5f * dp, 0))
+        val high = round.filter { drawn(level + 1.5f * dp, it) }
         assertTrue("$high", high.isNotEmpty() && high.all { it <= 40 || it >= 320 })
-        // It is no higher than 7 dp, which this screen has the room for.
-        assertTrue(round.none { drawn(level + 7f * dp + 2f, it) })
+        // It is no higher than 3.5 dp, a quarter of such a hole's radius: it hugs the hole and does not stick out of it.
+        assertTrue(round.none { drawn(level + 3.5f * dp + 2f, it) })
     }
 
     @Test fun theWavesCrestIsDrawnWhereItIsClockwiseFromTwelve() {
