@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.55.0 - 2026-12-27
+
+### Changed
+
+- Chat: the **Wave** syncing animation is one wave now. It swings round the camera hole at a speed of its own: quick round the bottom, where it is drawn out low and long, and slow over the top, where it gathers into a small hill. No two laps are alike: one time it sails over the top, another it lingers there before it tips over. The many crests and their trailing layers are gone.
+
 ## 2.54.0 - 2026-12-26
 
 ### Added
