@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.57.0 - 2026-12-28
+
+### Changed
+
+- Chat: the **Wave** syncing animation no longer goes round the camera hole. The ring swells out softly on one side and ebbs back, then on another side, each time a different way. It comes quickly and ebbs slowly.
+
 ## 2.56.0 - 2026-12-27
 
 ### Changed

@@ -44,8 +44,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** The camera's hole in the screen, in the window's px: its middle, and how far it reaches from there. */
 internal data class CameraHole(val x: Float, val y: Float, val radius: Float)
@@ -110,8 +110,8 @@ private fun windowCameraHole(view: View): CameraHole? {
 }
 
 /**
- * How the light that says a chat is syncing moves (Settings, Appearance, Syncing animation): one wave swinging round
- * the edge at a speed of its own, or one light going round it in beats.
+ * How the light that says a chat is syncing moves (Settings, Appearance, Syncing animation): water that swells out of
+ * the edge and ebbs back, each time on another side, or one light going round it in beats.
  */
 enum class SyncStyle(
     /** The value kept in the settings. */
@@ -130,7 +130,7 @@ internal val LocalSyncStyle = compositionLocalOf { SyncStyle.Wave }
 
 /**
  * Round the camera, outside the hole's edge: how thick the light that goes round is, how thick the wave is where it
- * lies flat, and how high above that its crest stands, where the screen's top leaves it the room.
+ * lies flat, and how high above that it swells, where the screen's top leaves it the room.
  */
 private val CameraLine = 1.5.dp
 private val CameraLevel = 1.dp
@@ -182,81 +182,73 @@ internal fun syncLight(ms: Float): SyncLight {
 }
 
 /**
- * The time after which the wave ([SyncStyle.Wave]) is as it began, in ms, and how often its one crest has gone round
- * by then.
+ * The wave ([SyncStyle.Wave]) does not go round. It swells out of the edge on one side and ebbs back, then on another
+ * side: this many swells in the time after which it is as it began, in ms.
  */
-internal const val SyncWaveLoopMs = 9_000
-internal const val SyncWaveLaps = 5
+internal const val SyncWaveLoopMs = 18_000
+internal const val SyncWaveSwells = 13
 
 /**
- * The crest goes round like a swing that goes over the top: by this many degrees it is behind an even turn on its way
- * up and ahead of it on its way down, so it is quick at the bottom and all but stands at the top.
+ * Each swell leans this many of those parts of a turn on from the one before: a little over a third of the way round,
+ * so never the same way twice running, and every way once before any comes again.
  */
-private const val WaveSwing = 47f
+private const val SwellTurn = 5
 
 /**
- * No two laps are alike. This many times in a loop the crest gets these degrees ahead and falls as far behind, which
- * does not go into its laps evenly: over the top it sails one time, and another time it lingers there, even rocks back
- * a little, before it tips over.
+ * A swell lasts this many times the time between two: the next begins while it is still ebbing, so the water is never
+ * quite still.
  */
-private const val WaveMoods = 2
-private const val WaveMood = 34f
-private const val WaveMoodShift = 0.6f
+private const val SwellLasts = 1.4f
 
-/** How far the crest reaches to each side of its top while it stands, in degrees. */
-private const val CrestHalf = 38f
+/** A swell is at its highest this early in its time (as a power its time is raised to): it comes quickly and ebbs slowly. */
+private const val SwellEarly = 0.6f
 
-/**
- * The crest's back ends that much behind where its top was this long ago, so it is drawn out while it is quick and
- * gathers while it lingers; and never further behind than this.
- */
-private const val CrestTrailMs = 160f
-private const val CrestTrailMost = 120f
+/** How far to each side of where it leans a swell reaches, in degrees: nearly half the ring, so it has no shoulders. */
+private const val SwellHalf = 85f
 
-/**
- * The wave's one crest at a moment: where its top is ([at], in degrees past twelve o'clock), how many degrees it
- * reaches [ahead] of there and [behind], and how high it stands ([height]: 1 is as high as it gets). The rest of the
- * ring lies flat.
- */
-internal data class SyncCrest(val at: Float, val ahead: Float, val behind: Float, val height: Float) {
+/** One swell at a moment: which way it leans ([toward], in degrees past twelve o'clock) and how high it stands (1: as high as it gets). */
+internal data class SyncSwell(val toward: Float, val height: Float)
+
+/** The wave at a moment: the [swells] that stand, one or two. */
+internal class SyncWave(val swells: List<SyncSwell>) {
     /** How high the water stands [angle] degrees clockwise from twelve o'clock: 0 where it lies flat. */
     fun heightAt(angle: Float): Float {
-        // How far the place is ahead of the crest's top, from half a turn behind to half a turn ahead.
-        val off = ((angle - at) % 360f + 540f) % 360f - 180f
-        val part = abs(off) / (if (off >= 0f) ahead else behind)
-        if (part >= 1f) return 0f
-        // Level at the top and where it meets the flat water: a hill without an edge.
-        val slope = cos(PI.toFloat() / 2 * part)
-        return height * slope * slope
+        var high = 0f
+        for (swell in swells) {
+            // How far the place is from where the swell leans, as a share of its reach.
+            val part = abs(((angle - swell.toward) % 360f + 540f) % 360f - 180f) / SwellHalf
+            if (part >= 1f) continue
+            // Level at its top and where it meets the flat water: a rise without an edge.
+            val slope = cos(PI.toFloat() / 2 * part)
+            high += swell.height * slope * slope
+        }
+        return high.coerceAtMost(1f)
     }
 }
 
-/** That crest with animations off: gathered at twelve o'clock. */
-internal val StillSyncCrest = SyncCrest(0f, CrestHalf, CrestHalf, 1f)
+/** The wave with animations off: one swell at its highest, towards twelve o'clock. */
+internal val StillSyncWave = SyncWave(listOf(SyncSwell(0f, 1f)))
 
-/** How far round the top of the wave's crest has gone [ms] after it started, in degrees ([WaveSwing], [WaveMood]). */
-internal fun syncCrestAt(ms: Float): Float {
-    val turn = 2 * PI.toFloat() * ms / SyncWaveLoopMs
-    return 360f * SyncWaveLaps * ms / SyncWaveLoopMs - WaveSwing * sin(SyncWaveLaps * turn) + WaveMood * sin(WaveMoods * turn + WaveMoodShift)
-}
-
-/**
- * The wave's crest [ms] after it started ([SyncCrest]). What it is drawn out by it loses in height, as water does:
- * low and long while it is quick, a hill while it lingers.
- */
-internal fun syncCrest(ms: Float): SyncCrest {
-    val at = syncCrestAt(ms)
-    // How far it came in the last moments: less than nothing while it rocks back, and then its other side trails.
-    val came = at - syncCrestAt(ms - CrestTrailMs)
-    val behind = CrestHalf + came.coerceIn(0f, CrestTrailMost)
-    val ahead = CrestHalf + (-came).coerceIn(0f, CrestTrailMost)
-    return SyncCrest(at, ahead, behind, sqrt(2 * CrestHalf / (ahead + behind)))
+/** The wave [ms] after it started ([SyncWave]). */
+internal fun syncWave(ms: Float): SyncWave {
+    val between = SyncWaveLoopMs.toFloat() / SyncWaveSwells
+    val newest = floor(ms / between).toInt()
+    val swells = ArrayList<SyncSwell>(2)
+    // The newest, and the one before it while that still ebbs.
+    for (n in newest downTo newest - 1) {
+        val part = (ms - n * between) / (SwellLasts * between)
+        if (part < 0f || part > 1f) continue
+        val turn = Math.floorMod(n * SwellTurn, SyncWaveSwells) * 360f / SyncWaveSwells
+        val high = sin(PI.toFloat() * part.pow(SwellEarly))
+        swells += SyncSwell(turn, high * high)
+    }
+    return SyncWave(swells)
 }
 
 /** How many straight pieces the wave's outline is drawn in: at a camera's size none is longer than a few px. */
 private const val WavePieces = 180
 
-/** The time both lights are drawn from: whole loops of the wave and whole returns of the light that goes round. */
+/** The time both lights are drawn from: the wave's whole loop, and whole returns of the light that goes round. */
 private const val SyncLoopMs = 18_000
 
 /** The time the syncing light is drawn from, in ms, going on while this is shown: read it where the light is drawn. */
@@ -280,7 +272,7 @@ internal fun CameraRing(hole: CameraHole? = rememberCameraHole(), motion: Float 
     val ms = if (moves) rememberSyncMs() else null
     Canvas(Modifier.fillMaxSize().testTag("camera-ring")) {
         val line = (if (style == SyncStyle.Wave) CameraLevel else CameraLine).toPx()
-        // The crest stops short of the screen's top edge, which would cut it.
+        // A swell stops short of the screen's top edge, which would cut it.
         val rise = minOf(CameraRise.toPx(), hole.y - hole.radius - 2 * line).coerceAtLeast(0f)
         drawSync(style, Offset(hole.x, hole.y), hole.radius, hole.radius * HoleUnder, line, rise, ink, ms?.value, there)
     }
@@ -288,27 +280,27 @@ internal fun CameraRing(hole: CameraHole? = rememberCameraHole(), motion: Float 
 
 /**
  * The syncing light in [style] round [middle], on the outside of an [edge] that far from it, [ms] after it started
- * (null: still). It is [line] thick outside the edge, and the wave's crest stands up to [rise] above that. It is drawn
+ * (null: still). It is [line] thick outside the edge, and the wave swells up to [rise] above that. It is drawn
  * [under] the edge too, that far inwards: nothing where the edge is a hole in the screen, and no gap where the hole is
  * smaller than it says.
  */
 internal fun DrawScope.drawSync(style: SyncStyle, middle: Offset, edge: Float, under: Float, line: Float, rise: Float, ink: Color, ms: Float?, strength: Float) {
     when (style) {
-        SyncStyle.Wave -> drawWave(middle, edge - under, edge + line, rise, ink.copy(alpha = ink.alpha * strength), ms?.let(::syncCrest) ?: StillSyncCrest)
+        SyncStyle.Wave -> drawWave(middle, edge - under, edge + line, rise, ink.copy(alpha = ink.alpha * strength), ms?.let(::syncWave) ?: StillSyncWave)
         SyncStyle.Spin -> drawSpin(middle, edge, under, line, ink, ms?.let(::syncLight) ?: StillSyncLight, strength)
     }
 }
 
 /**
- * Water between a ring [inner] from [middle] and the wave's outline, which is [level] from it where the water lies
- * flat and up to [rise] more on the [crest].
+ * Water between a ring [inner] from [middle] and the outline of the [wave], which is [level] from it where the water
+ * lies flat and up to [rise] more where it swells.
  */
-private fun DrawScope.drawWave(middle: Offset, inner: Float, level: Float, rise: Float, ink: Color, crest: SyncCrest) {
+private fun DrawScope.drawWave(middle: Offset, inner: Float, level: Float, rise: Float, ink: Color, wave: SyncWave) {
     val water = Path().apply { fillType = PathFillType.EvenOdd }
     for (piece in 0 until WavePieces) {
         val degrees = 360f * piece / WavePieces
         val angle = degrees * PI.toFloat() / 180f
-        val out = level + rise * crest.heightAt(degrees)
+        val out = level + rise * wave.heightAt(degrees)
         // Twelve o'clock is straight up, and the angle goes clockwise from it.
         val x = middle.x + out * sin(angle)
         val y = middle.y - out * cos(angle)
