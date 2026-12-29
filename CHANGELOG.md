@@ -4,6 +4,12 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.58.0 - 2026-12-29
+
+### Changed
+
+- Chat: the **Wave** syncing animation is a soft jelly now. A drop wells up on one side of the camera hole, most are drawn out a little taller and let go, and the ring quivers as each sinks back. A drop comes about every 1.7 seconds, each on another side and of its own size, and the ring wobbles gently in between, so it is never quite still. Its shapes are round, with no points or corners, and its tallest drop stands 4.6 dp off the hole, where the swell before stood 3.5 dp.
+
 ## 2.57.0 - 2026-12-28
 
 ### Changed

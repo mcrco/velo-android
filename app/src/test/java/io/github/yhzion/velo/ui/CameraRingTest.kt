@@ -105,7 +105,7 @@ class CameraRingTest {
         compose.onNodeWithTag("camera-ring").assertDoesNotExist()
     }
 
-    @Test fun theWaveIsWaterAllRoundTheHolesEdgeThatSwellsALittleOnOneSide() {
+    @Test fun theWaveIsJellyAllRoundTheHolesEdgeWithADropOnOneSide() {
         val hole = CameraHole(100f, 60f, 30f)
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -124,22 +124,22 @@ class CameraRingTest {
         }
         val round = 0 until 360 step 5
         assertEquals(blue, image.getPixel(100, 60))
-        // Water at the edge and under it the whole way round, so the wave is on the camera with no gap.
+        // Drawn at the edge and under it the whole way round, so the wave is on the camera with no gap.
         assertTrue(round.all { drawn(31f, it) })
         assertTrue(round.all { drawn(24f, it) })
-        // Above its level, 1 dp outside the edge, it swells on one side: still, towards twelve, and the rest is flat.
+        // Above its level, 1 dp outside the edge, a drop stands on one side: still, towards twelve, and the rest is flat.
         val dp = image.density / 160f
         val level = 30f + dp
-        assertTrue("the swell's top", drawn(level + 2.5f * dp, 0))
+        assertTrue("the drop's top", drawn(level + 2.5f * dp, 0))
         val high = round.filter { drawn(level + 1.5f * dp, it) }
         assertTrue("$high", high.isNotEmpty() && high.all { it <= 50 || it >= 310 })
         assertTrue(round.filter { it in 95..265 }.none { drawn(level + 3f, it) })
-        // It is no higher than 3.5 dp, a quarter of such a hole's radius: it hugs the hole and does not stick out of it.
-        assertTrue(round.none { drawn(level + 3.5f * dp + 2f, it) })
+        // Nothing is higher than 4.6 dp, about a third of such a hole's radius.
+        assertTrue(round.none { drawn(level + 4.6f * dp + 2f, it) })
     }
 
-    @Test fun aSwellIsDrawnOnTheSideItLeansToClockwiseFromTwelve() {
-        // The moment the water is highest at three o'clock.
+    @Test fun aDropIsDrawnOnTheSideItLeansToClockwiseFromTwelve() {
+        // The moment the outline is highest at three o'clock.
         val ms = (0 until SyncWaveLoopMs step 5).maxBy { syncWave(it.toFloat()).heightAt(90f) }.toFloat()
         compose.setContent {
             Canvas(Modifier.testTag("screen").size(200.dp, 120.dp).background(Color.Blue)) {
@@ -148,10 +148,10 @@ class CameraRingTest {
         }
         val image = compose.onNodeWithTag("screen").captureToImage().asAndroidBitmap()
         val blue = Color.Blue.toArgb()
-        // Three o'clock is to the right of the middle: the swell is there, and the water opposite lies flat.
-        assertNotEquals("the swell", blue, image.getPixel(100 + 34, 60))
+        // Three o'clock is to the right of the middle: the drop is there, and the ring opposite lies flat.
+        assertNotEquals("the drop", blue, image.getPixel(100 + 34, 60))
         assertEquals("opposite it", blue, image.getPixel(100 - 34, 60))
-        assertNotEquals("the flat water", blue, image.getPixel(100 - 30, 60))
+        assertNotEquals("the flat ring", blue, image.getPixel(100 - 30, 60))
     }
 
     @Test fun aScreenWithNoHoleGetsNoRingAndTheChatKeepsItsOwn() {
@@ -207,54 +207,106 @@ class CameraRingTest {
         assertEquals(SyncLight(0f, 270f), StillSyncLight)
     }
 
-    /** The time from one swell's beginning to the next one's. */
-    private val between = SyncWaveLoopMs.toFloat() / SyncWaveSwells
+    /** How far apart two directions are, in degrees: 180 at most. */
+    private fun apart(a: Float, b: Float) = abs(((b - a) % 360f + 540f) % 360f - 180f)
 
-    /** The swell that began last before moment [ms]. */
-    private fun newest(ms: Float) = syncWave(ms).swells.first()
-
-    @Test fun theWaveSwellsOutAndEbbsBackInPlaceQuickToComeAndSlowToGo() {
-        // One swell, from its beginning: where it leans stays, and its height goes up once and comes down once.
-        val began = 3 * between
-        val life = (0..1_300 step 10).map { newest(began + it + 1f) }
-        assertTrue(life.all { it.toward == life.first().toward })
-        val top = life.indices.maxBy { life[it].height }
-        assertTrue((1..top).all { life[it].height >= life[it - 1].height })
-        assertTrue((top + 1 until life.size).all { life[it].height <= life[it - 1].height })
-        assertEquals(1f, life[top].height, 0.01f)
-        // It is at its highest after under half the time until the next begins, and ebbs for longer than it came.
-        assertTrue("${top * 10} ms", top * 10 in 400..680)
-        // When the next begins it has not ebbed away: the water is never quite still, and never higher than its height.
-        for (ms in 0 until SyncWaveLoopMs step 23) {
-            val wave = syncWave(ms.toFloat())
-            assertTrue("at $ms ms", wave.swells.size in 1..2)
-            val heights = (0 until 360 step 3).map { wave.heightAt(it.toFloat()) }
-            assertTrue("at $ms ms: ${heights.max()}", heights.max() in 0.15f..1f)
-            assertTrue(heights.all { it >= 0f })
+    @Test fun theWaveIsTheJellyThatWasChosen() {
+        // Heights of the trial it was picked from ("Steady Jelly, larger"), at six places round the ring and eleven
+        // moments of its loop, in parts of its tallest drop's height.
+        val places = listOf(0f, 20f, 95f, 175f, 255f, 320f)
+        val chosen = listOf(
+            0f to listOf(0.2563f, 0.2217f, 0.0004f, 0.3899f, -0.0159f, 0.1573f),
+            300f to listOf(0.6124f, 0.753f, 0.0136f, 0.1552f, 0.0584f, 0.0356f),
+            529f to listOf(0.6754f, 0.8129f, 0.1813f, 0.0159f, 0.218f, 0.1541f),
+            1_244f to listOf(0.5667f, 0.9291f, 0.0835f, 0.0356f, 0.0125f, 0.1109f),
+            1_400f to listOf(0.5551f, 0.6924f, 0.5057f, 0.1911f, 0.2433f, 0.4784f),
+            2_300f to listOf(0.0776f, 0.0499f, 0.3947f, 0.617f, 0.3069f, 0.2799f),
+            4_000f to listOf(0.0886f, 0.043f, 0.029f, 0.1233f, 0.6776f, 0.0981f),
+            5_665f to listOf(0.1134f, 0.0909f, 0.825f, 0.158f, -0.0377f, 0.1047f),
+            7_994f to listOf(0.2146f, 0.1015f, -0.0025f, 0.0699f, 0.0628f, 0.9913f),
+            9_000f to listOf(0.0808f, 0.1727f, 0.1052f, 0.4579f, 0.3347f, -0.0305f),
+            10_100f to listOf(0.2172f, 0.063f, 0.2809f, 0.4367f, 0.0171f, 0.4368f),
+        )
+        for ((ms, heights) in chosen) {
+            val wave = syncWave(ms)
+            for ((at, place) in places.withIndex()) assertEquals("at $ms ms, $place degrees round", heights[at], wave.heightAt(place), 0.004f)
         }
     }
 
-    @Test fun eachSwellLeansAnotherWayAndReachesLessThanHalfTheRing() {
-        val ways = (0 until SyncWaveSwells).map { newest(it * between + 100f).toward }
-        // Every one of a loop's swells leans its own way, each well away from the one before it.
-        assertEquals(SyncWaveSwells, ways.map { it.roundToInt() }.toSet().size)
-        for ((a, b) in (ways + ways.first()).zipWithNext()) {
-            val apart = abs(((b - a) % 360f + 540f) % 360f - 180f)
-            assertTrue("$a then $b", apart > 120f)
+    @Test fun aDropComesAtASteadyPaceEachOnAnotherSideAndTheRingIsNeverStill() {
+        // From one drop's beginning to the next one's, the loop's last to its first again: 1.6 to 1.8 s.
+        val begins = SyncDrops.map { it.begins } + SyncWaveLoopMs.toFloat()
+        for ((a, b) in begins.zipWithNext()) assertTrue("$a then $b", b - a in 1_600f..1_800f)
+        // Each leans well away from the one before it, and no two are of a size.
+        val ways = SyncDrops.map { it.toward }
+        for ((a, b) in (ways + ways.first()).zipWithNext()) assertTrue("$a then $b", apart(a, b) >= 75f)
+        assertEquals(SyncDrops.size, SyncDrops.map { it.swell }.toSet().size)
+        assertEquals(4, SyncDrops.count { it.pull > it.swell })
+        // Something always stands out of the ring, nothing stands higher than the tallest drop, and where the ring
+        // dips it dips by a hair.
+        for (ms in 0 until SyncWaveLoopMs step 20) {
+            val wave = syncWave(ms.toFloat())
+            val heights = (0 until 360 step 2).map { wave.heightAt(it.toFloat()) }
+            assertTrue("at $ms ms: ${heights.max()}", heights.max() in 0.3f..1.03f)
+            assertTrue("at $ms ms: ${heights.min()}", heights.min() >= -0.11f)
         }
-        // A swell at its highest: highest where it leans, falling off to both sides alike, and flat on the far half.
-        val wave = SyncWave(listOf(SyncSwell(40f, 1f)))
-        assertEquals(1f, wave.heightAt(40f), 0.001f)
-        assertEquals(wave.heightAt(10f), wave.heightAt(70f), 0.001f)
-        assertTrue(wave.heightAt(70f) in 0.6f..0.8f)
-        assertTrue((130..310).all { wave.heightAt(it.toFloat()) == 0f })
-        assertEquals(wave.heightAt(25f), wave.heightAt(385f), 0.001f)
-        // After its loop the wave is as it began.
-        for (ms in listOf(0f, 444f, 7_001f, 17_990f)) {
+        // After its loop the wave is as it began, and the time it is drawn from holds whole loops of it and whole
+        // returns of the light that goes round, three beats each.
+        for (ms in listOf(0f, 444f, 7_001f, 10_190f)) {
             for (angle in 0 until 360 step 15) assertEquals(syncWave(ms).heightAt(angle.toFloat()), syncWave(ms + SyncWaveLoopMs).heightAt(angle.toFloat()), 0.01f)
         }
-        // With animations off: one swell at its highest, towards twelve.
-        assertEquals(listOf(SyncSwell(0f, 1f)), StillSyncWave.swells)
+        assertEquals(0, SyncLoopMs % SyncWaveLoopMs)
+        assertEquals(0, SyncLoopMs % (3 * SyncBeatMs))
+    }
+
+    @Test fun aDropWellsUpIsDrawnOutTallerAndTheRingBulgesAtItsSidesWhenItLetsGo() {
+        // The loop's first drop, towards 20 degrees.
+        fun high(ms: Float, angle: Float) = syncWave(ms).heightAt(angle)
+        // It wells up quickly, to most of the tallest drop's height.
+        assertTrue(high(400f, 20f) > 0.7f)
+        val welled = high(533f, 20f)
+        assertTrue("$welled", welled in 0.7f..0.88f)
+        // Then it is drawn out taller, more slowly.
+        val drawn = high(1_244f, 20f)
+        assertTrue("$drawn after $welled", drawn > welled + 0.08f)
+        // Let go, its top falls, and the ring stands out a quarter turn to each side of it, where it lay flat.
+        assertTrue(high(1_400f, 20f) < drawn - 0.15f)
+        for (side in listOf(110f, 290f)) {
+            assertTrue("at $side", high(1_244f, side) < 0.15f)
+            assertTrue("at $side", high(1_400f, side) > high(1_244f, side) + 0.25f)
+            // The quiver swings back within a third of a second.
+            assertTrue("at $side", high(1_700f, side) < 0.1f)
+        }
+    }
+
+    @Test fun theWavesOutlineHasNoSharpCorner() {
+        // Round a camera's hole 13 dp in radius: the outline lies 14 dp out where it is flat and 4.6 dp more at the
+        // top of the tallest drop. Its tightest bend, at any moment, is no tighter than a circle 5.5 dp in radius.
+        val step = PI / 180
+        var tightest = Double.MAX_VALUE
+        for (ms in 0 until SyncWaveLoopMs step 20) {
+            val wave = syncWave(ms.toFloat())
+            val out = DoubleArray(360) { 14.0 + 4.6 * wave.heightAt(it.toFloat()) }
+            for (at in 0 until 360) {
+                val here = out[at]
+                val before = out[(at + 359) % 360]
+                val after = out[(at + 1) % 360]
+                val slope = (after - before) / (2 * step)
+                val curve = (after - 2 * here + before) / (step * step)
+                val bend = (here * here + 2 * slope * slope - here * curve) / Math.pow(here * here + slope * slope, 1.5)
+                if (bend > 0) tightest = minOf(tightest, 1 / bend)
+            }
+        }
+        assertTrue("$tightest dp", tightest >= 5.5)
+    }
+
+    @Test fun withAnimationsOffTheWaveIsOneDropTowardsTwelve() {
+        val still = StillSyncWave
+        assertTrue("${still.heightAt(0f)}", still.heightAt(0f) in 0.6f..0.75f)
+        assertEquals(still.heightAt(30f), still.heightAt(330f), 0.001f)
+        assertTrue(still.heightAt(30f) < still.heightAt(0f))
+        assertTrue((70..290).all { still.heightAt(it.toFloat()) == 0f })
+        assertEquals(still.heightAt(25f), still.heightAt(385f), 0.001f)
     }
 
     @Test fun aSavedStyleIsReadBackAndAMissingOrUnknownOneIsTheWave() {

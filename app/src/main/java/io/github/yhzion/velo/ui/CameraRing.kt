@@ -43,9 +43,11 @@ import io.github.yhzion.velo.ui.theme.VeloTheme
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** The camera's hole in the screen, in the window's px: its middle, and how far it reaches from there. */
 internal data class CameraHole(val x: Float, val y: Float, val radius: Float)
@@ -110,8 +112,8 @@ private fun windowCameraHole(view: View): CameraHole? {
 }
 
 /**
- * How the light that says a chat is syncing moves (Settings, Appearance, Syncing animation): water that swells out of
- * the edge and ebbs back, each time on another side, or one light going round it in beats.
+ * How the light that says a chat is syncing moves (Settings, Appearance, Syncing animation): the ring as a soft jelly
+ * that drops well up out of, each on another side, or one light going round it in beats.
  */
 enum class SyncStyle(
     /** The value kept in the settings. */
@@ -130,11 +132,11 @@ internal val LocalSyncStyle = compositionLocalOf { SyncStyle.Wave }
 
 /**
  * Round the camera, outside the hole's edge: how thick the light that goes round is, how thick the wave is where it
- * lies flat, and how high above that it swells, where the screen's top leaves it the room.
+ * lies flat, and how high above that its tallest drop stands, where the screen's top leaves it the room.
  */
 private val CameraLine = 1.5.dp
 private val CameraLevel = 1.dp
-private val CameraRise = 3.5.dp
+private val CameraRise = 4.6.dp
 
 /**
  * The light is drawn from this share of the hole's radius outwards, so under the hole too. The screen has nothing to
@@ -182,74 +184,247 @@ internal fun syncLight(ms: Float): SyncLight {
 }
 
 /**
- * The wave ([SyncStyle.Wave]) does not go round. It swells out of the edge on one side and ebbs back, then on another
- * side: this many swells in the time after which it is as it began, in ms.
+ * The wave ([SyncStyle.Wave]) is the ring as a soft jelly. A drop wells up out of the edge on one side; most are then
+ * drawn out taller and let go, and as a drop sinks back the whole ring quivers. One comes about every 1.7 s, each on
+ * another side and of its own size, and under them the ring wobbles slowly, so it is never quite at rest. After this
+ * long, in ms, it is as it began.
  */
-internal const val SyncWaveLoopMs = 18_000
-internal const val SyncWaveSwells = 13
+internal const val SyncWaveLoopMs = 10_200
 
 /**
- * Each swell leans this many of those parts of a turn on from the one before: a little over a third of the way round,
- * so never the same way twice running, and every way once before any comes again.
+ * One drop of the loop: when it [begins], in ms; which way it leans ([toward], in degrees past twelve o'clock); how
+ * high it wells up ([swell]) and how high it is then drawn out ([pull]; 0: it is not), both in dp round a camera
+ * before [JellySize]; how quickly it does all that ([pace]; 1: in the times below); and how many degrees its top
+ * leans over as it is drawn ([lean]).
  */
-private const val SwellTurn = 5
+internal class SyncDrop(val begins: Float, val toward: Float, val swell: Float, val pull: Float, val pace: Float, val lean: Float)
+
+/** The loop's drops: 1.6 to 1.8 s apart, each well away from the one before, four of the six drawn out. */
+internal val SyncDrops = listOf(
+    SyncDrop(0f, 20f, 2.6f, 3.75f, 0.9f, 1.5f),
+    SyncDrop(1_700f, 175f, 1.9f, 0f, 0.95f, 0f),
+    SyncDrop(3_300f, 255f, 2.35f, 3.5f, 0.9f, -1.5f),
+    SyncDrop(5_100f, 100f, 2.85f, 0f, 0.85f, 0f),
+    SyncDrop(6_750f, 320f, 2.2f, 3.85f, 0.9f, 1.5f),
+    SyncDrop(8_500f, 205f, 2.45f, 3.6f, 0.9f, 1.5f),
+)
 
 /**
- * A swell lasts this many times the time between two: the next begins while it is still ebbing, so the water is never
- * quite still.
+ * The size the jelly was chosen at, which the drops' heights are multiplied by, and how high its tallest drop then
+ * stands, in dp round a camera: the outline is measured in parts of that ([SyncWave.heightAt]).
  */
-private const val SwellLasts = 1.4f
+private const val JellySize = 1.2f
+private const val JellyFull = 4.6f
 
-/** A swell is at its highest this early in its time (as a power its time is raised to): it comes quickly and ebbs slowly. */
-private const val SwellEarly = 0.6f
+/** A drop is done this long after it began, in ms: what is left of it then is too little to see. */
+private const val DropOverMs = 5_200f
 
-/** How far to each side of where it leans a swell reaches, in degrees: nearly half the ring, so it has no shoulders. */
-private const val SwellHalf = 85f
+/** A drop wells up as on a spring let go: quickly, a little past its height, and back to it. */
+private const val WellPeriod = 800f
+private const val WellDamping = 0.55f
 
-/** One swell at a moment: which way it leans ([toward], in degrees past twelve o'clock) and how high it stands (1: as high as it gets). */
-internal data class SyncSwell(val toward: Float, val height: Float)
+/**
+ * A drop is drawn out from this long after it began, for this long, in ms. It is slow to start, and what is drawn out
+ * takes this share of the drop's height with it.
+ */
+private const val PullBegins = 420f
+private const val PullLasts = 700f
+private const val PullEnds = PullBegins + PullLasts
+private const val PullEase = 1.6f
+private const val PullTakes = 0.35f
 
-/** The wave at a moment: the [swells] that stand, one or two. */
-internal class SyncWave(val swells: List<SyncSwell>) {
-    /** How high the water stands [angle] degrees clockwise from twelve o'clock: 0 where it lies flat. */
+/** Let go, what was drawn out springs back, softly, and the drop under it sinks away after a moment, over this long. */
+private const val ReleasePeriod = 620f
+private const val ReleaseDamping = 0.6f
+private const val SinkWaits = 80f
+private const val SinkLasts = 1_000f
+
+/** A drop that is not drawn out stands this long and then sinks away over this long. */
+private const val PlainHolds = 650f
+private const val PlainSinks = 2_000f
+
+/** While it is drawn, a drop's top wavers this many degrees to each side, once in this long, and eases in and out of that. */
+private const val Waver = 1.5f
+private const val WaverPeriod = 520f
+private const val WaverEases = 200f
+
+/**
+ * How far to each side a drop reaches, in degrees, and how much further for each dp of its height: a taller drop is
+ * wider. What is drawn out of it is narrow at its top and falls off over this many degrees, wide enough that the
+ * outline has no corner.
+ */
+private const val DropWide = 42f
+private const val DropWider = 8f
+private const val PullWide = 28f
+
+/**
+ * A drop that lets go sets the ring quivering: two bulges a quarter turn from the drop, then two at the drop and
+ * opposite it, and so on, one swing in this long, fading over this long, this many dp for each dp let go. A faster,
+ * fainter quiver of three bulges goes with it. A drop that is not drawn out pushes less, as it reaches its height.
+ */
+private const val QuiverPeriod = 760f
+private const val QuiverFades = 900f
+private const val QuiverGain = 0.5f
+private const val QuiverThree = 0.5f
+private const val QuiverThreePeriod = 0.56f
+private const val QuiverThreeFades = 0.62f
+private const val QuiverWaits = 30f
+private const val PlainPushAt = 480f
+private const val PlainPush = 0.6f
+
+/**
+ * Under the drops the ring wobbles all the time: two bulges swinging out and in this many times a loop while they go
+ * half round, and three, fainter, this many times while they go a third of the way back.
+ */
+private const val Idle = 0.38f
+private const val IdleTwo = 1.05f
+private const val IdleThree = 0.5f
+private const val IdleTwoSwings = 6
+private const val IdleThreeSwings = 8
+
+/** A wobble is lifted by about as much as it dips, short of this many dp, so the ring bulges out and is not cut into. */
+private const val LiftShort = 0.15f
+
+private const val Degree = 0.017453292f
+private const val Turn = 6.2831855f
+
+/** Where a thing let go towards 1 from rest is after [ms], on a spring that swings once in [period] ms. */
+private fun sprung(ms: Float, period: Float, damping: Float): Float {
+    if (ms <= 0f) return 0f
+    val pull = Turn / period
+    val swing = pull * sqrt(1f - damping * damping)
+    return 1f - exp(-damping * pull * ms) * (cos(swing * ms) + damping / sqrt(1f - damping * damping) * sin(swing * ms))
+}
+
+/** From 0 to 1 as [part] goes from 0 to 1, level at both ends. */
+private fun smooth(part: Float): Float = part.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+
+/** The same, slower to leave and to arrive. */
+private fun smoother(part: Float): Float = part.coerceIn(0f, 1f).let { it * it * it * (it * (6f * it - 15f) + 10f) }
+
+/** How much the whole ring is lifted for a wobble of [high] dp. */
+private fun lifted(high: Float): Float = sqrt(high * high + LiftShort * LiftShort) - LiftShort
+
+/**
+ * One rise of the outline at a moment: [high] dp where it is highest, [toward] that way in degrees past twelve
+ * o'clock, falling off over [wide] degrees to each side. A drop is level at its top and at its foot; what is [pulled]
+ * out of one is narrower at its top and has a long foot.
+ */
+internal class SyncLobe(val toward: Float, val high: Float, val wide: Float, val pulled: Boolean)
+
+/**
+ * The wave at a moment: the [lobes] that stand, and the wobble of the whole ring, which is [even] all round and has
+ * two bulges ([cos2], [sin2]) and three ([cos3], [sin3]), all in dp round a camera.
+ */
+internal class SyncWave(val lobes: List<SyncLobe>, private val even: Float, private val cos2: Float, private val sin2: Float, private val cos3: Float, private val sin3: Float) {
+    /**
+     * How high the outline stands [angle] degrees clockwise from twelve o'clock, in parts of the tallest drop's
+     * height: 0 where it lies flat, and a little under that where a wobble dips.
+     */
     fun heightAt(angle: Float): Float {
-        var high = 0f
-        for (swell in swells) {
-            // How far the place is from where the swell leans, as a share of its reach.
-            val part = abs(((angle - swell.toward) % 360f + 540f) % 360f - 180f) / SwellHalf
-            if (part >= 1f) continue
-            // Level at its top and where it meets the flat water: a rise without an edge.
-            val slope = cos(PI.toFloat() / 2 * part)
-            high += swell.height * slope * slope
+        val turn = angle * Degree
+        var high = even + cos2 * cos(2f * turn) + sin2 * sin(2f * turn) + cos3 * cos(3f * turn) + sin3 * sin(3f * turn)
+        for (lobe in lobes) {
+            val away = abs(((angle - lobe.toward) % 360f + 540f) % 360f - 180f)
+            val part = away / lobe.wide
+            if (lobe.pulled) {
+                // Gone a quarter turn away, whatever its width.
+                if (away >= 90f) continue
+                val fade = cos(away * Degree)
+                high += lobe.high / (1f + part * part) * fade * fade
+            } else {
+                if (part >= 1f) continue
+                // Level at its top and where it meets the ring: a rise without an edge.
+                val slope = cos(PI.toFloat() / 2 * part)
+                high += lobe.high * slope * slope
+            }
         }
-        return high.coerceAtMost(1f)
+        return high / JellyFull
     }
 }
 
-/** The wave with animations off: one swell at its highest, towards twelve o'clock. */
-internal val StillSyncWave = SyncWave(listOf(SyncSwell(0f, 1f)))
+/** The wave with animations off: one drop standing towards twelve o'clock. */
+internal val StillSyncWave = SyncWave(listOf(SyncLobe(0f, 3.1f, DropWide + DropWider * 3.1f, pulled = false)), 0f, 0f, 0f, 0f, 0f)
 
 /** The wave [ms] after it started ([SyncWave]). */
 internal fun syncWave(ms: Float): SyncWave {
-    val between = SyncWaveLoopMs.toFloat() / SyncWaveSwells
-    val newest = floor(ms / between).toInt()
-    val swells = ArrayList<SyncSwell>(2)
-    // The newest, and the one before it while that still ebbs.
-    for (n in newest downTo newest - 1) {
-        val part = (ms - n * between) / (SwellLasts * between)
-        if (part < 0f || part > 1f) continue
-        val turn = Math.floorMod(n * SwellTurn, SyncWaveSwells) * 360f / SyncWaveSwells
-        val high = sin(PI.toFloat() * part.pow(SwellEarly))
-        swells += SyncSwell(turn, high * high)
+    val lobes = ArrayList<SyncLobe>(4)
+    var even = 0f
+    var cos2 = 0f
+    var sin2 = 0f
+    var cos3 = 0f
+    var sin3 = 0f
+
+    /** A wobble of the whole ring: [two] dp of two bulges, one of them [twoAt] degrees round, and [three] of three, one at [threeAt]. */
+    fun wobble(two: Float, twoAt: Float, three: Float, threeAt: Float) {
+        even += lifted(two) + lifted(three)
+        cos2 += two * cos(2f * twoAt * Degree)
+        sin2 += two * sin(2f * twoAt * Degree)
+        cos3 += three * cos(3f * threeAt * Degree)
+        sin3 += three * sin(3f * threeAt * Degree)
     }
-    return SyncWave(swells)
+
+    for (drop in SyncDrops) {
+        val since = ((ms - drop.begins) % SyncWaveLoopMs + SyncWaveLoopMs) % SyncWaveLoopMs
+        if (since > DropOverMs) continue
+        val t = since * drop.pace
+        val swell = drop.swell * JellySize
+        val welled = swell * sprung(t, WellPeriod, WellDamping)
+        val dome: Float
+        var pull = 0f
+        var turn = 0f
+        // What sets the ring quivering: how many dp, and how long ago in ms (not yet, while that is under 0).
+        val push: Float
+        val pushed: Float
+        if (drop.pull > 0f) {
+            val top = drop.pull * JellySize
+            if (t < PullEnds) {
+                val drawn = if (t < PullBegins) 0f else 1f - (1f - smooth((t - PullBegins) / PullLasts)).pow(PullEase)
+                dome = welled * (1f - PullTakes * drawn)
+                pull = (top - dome) * drawn
+                push = 0f
+                pushed = -1f
+            } else {
+                val held = swell * sprung(PullEnds, WellPeriod, WellDamping) * (1f - PullTakes)
+                push = top - held
+                pull = push * (1f - sprung(t - PullEnds, ReleasePeriod, ReleaseDamping))
+                dome = held * (1f - smoother((t - PullEnds - SinkWaits) / SinkLasts))
+                pushed = (t - PullEnds - QuiverWaits) / drop.pace
+            }
+            turn = drop.lean * smooth((t - PullBegins) / PullLasts)
+            if (t > PullBegins && t < PullEnds + WaverEases) {
+                turn += Waver * sin(Turn * (t - PullBegins) / WaverPeriod) * smooth((t - PullBegins) / WaverEases) * (1f - smooth((t - PullEnds) / WaverEases))
+            }
+        } else {
+            dome = welled * (1f - smoother((t - PlainHolds) / PlainSinks))
+            push = PlainPush * swell
+            pushed = (t - PlainPushAt) / drop.pace
+        }
+        if (dome > 0.005f) lobes += SyncLobe(drop.toward, dome, DropWide + DropWider * dome, pulled = false)
+        if (abs(pull) > 0.005f) lobes += SyncLobe(drop.toward + turn, pull, PullWide, pulled = true)
+        if (pushed > 0f) {
+            // It starts by dipping where the drop was: what the drop let go of goes to its sides.
+            val two = -QuiverGain * push * exp(-pushed / QuiverFades) * sin(Turn * pushed / QuiverPeriod)
+            val three = -QuiverThree * QuiverGain * push * exp(-pushed / (QuiverThreeFades * QuiverFades)) * sin(Turn * pushed / (QuiverThreePeriod * QuiverPeriod))
+            wobble(two, drop.toward, three, drop.toward)
+        }
+    }
+    val loops = ms / SyncWaveLoopMs
+    wobble(
+        Idle * JellySize * IdleTwo * cos(Turn * IdleTwoSwings * loops), 180f * loops,
+        Idle * JellySize * IdleThree * cos(Turn * IdleThreeSwings * loops + 1f), -(120f * loops + 40f),
+    )
+    return SyncWave(lobes, even, cos2, sin2, cos3, sin3)
 }
 
 /** How many straight pieces the wave's outline is drawn in: at a camera's size none is longer than a few px. */
 private const val WavePieces = 180
 
-/** The time both lights are drawn from: the wave's whole loop, and whole returns of the light that goes round. */
-private const val SyncLoopMs = 18_000
+/**
+ * The time both lights are drawn from: whole loops of the wave (six) and whole returns of the light that goes round
+ * (seventeen, of three beats each), so neither jumps where it starts again.
+ */
+internal const val SyncLoopMs = 61_200
 
 /** The time the syncing light is drawn from, in ms, going on while this is shown: read it where the light is drawn. */
 @Composable
@@ -272,7 +447,7 @@ internal fun CameraRing(hole: CameraHole? = rememberCameraHole(), motion: Float 
     val ms = if (moves) rememberSyncMs() else null
     Canvas(Modifier.fillMaxSize().testTag("camera-ring")) {
         val line = (if (style == SyncStyle.Wave) CameraLevel else CameraLine).toPx()
-        // A swell stops short of the screen's top edge, which would cut it.
+        // A drop stops short of the screen's top edge, which would cut it.
         val rise = minOf(CameraRise.toPx(), hole.y - hole.radius - 2 * line).coerceAtLeast(0f)
         drawSync(style, Offset(hole.x, hole.y), hole.radius, hole.radius * HoleUnder, line, rise, ink, ms?.value, there)
     }
@@ -280,7 +455,7 @@ internal fun CameraRing(hole: CameraHole? = rememberCameraHole(), motion: Float 
 
 /**
  * The syncing light in [style] round [middle], on the outside of an [edge] that far from it, [ms] after it started
- * (null: still). It is [line] thick outside the edge, and the wave swells up to [rise] above that. It is drawn
+ * (null: still). It is [line] thick outside the edge, and the wave's tallest drop stands [rise] above that. It is drawn
  * [under] the edge too, that far inwards: nothing where the edge is a hole in the screen, and no gap where the hole is
  * smaller than it says.
  */
@@ -292,8 +467,8 @@ internal fun DrawScope.drawSync(style: SyncStyle, middle: Offset, edge: Float, u
 }
 
 /**
- * Water between a ring [inner] from [middle] and the outline of the [wave], which is [level] from it where the water
- * lies flat and up to [rise] more where it swells.
+ * What lies between a ring [inner] from [middle] and the outline of the [wave], which is [level] from it where it lies
+ * flat and [rise] more at the top of its tallest drop.
  */
 private fun DrawScope.drawWave(middle: Offset, inner: Float, level: Float, rise: Float, ink: Color, wave: SyncWave) {
     val water = Path().apply { fillType = PathFillType.EvenOdd }
