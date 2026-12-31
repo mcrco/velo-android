@@ -20,8 +20,11 @@ import io.github.yhzion.velo.chat.ScreenPrompt
 import io.github.yhzion.velo.chat.UserMessage
 import io.github.yhzion.velo.chat.answerPrompt
 import io.github.yhzion.velo.chat.inputBox
+import io.github.yhzion.velo.chat.insertMode
+import io.github.yhzion.velo.chat.leaveInsertMode
 import io.github.yhzion.velo.chat.screenPrompt
 import io.github.yhzion.velo.chat.screenWorking
+import io.github.yhzion.velo.chat.sendBox
 import io.github.yhzion.velo.core.PaneJump
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -40,6 +43,26 @@ internal enum class ChatPhase { Opening, Live, Failed }
 
 /** The ends of a conversation (`VeloCore.chatFollow`) that say something of the agent or its machine; any other is of the way there. */
 private val ReaderEnds = setOf("OK", "Canceled", "AgentGone", "UnknownAgent", "ServerRefused", "BadAnswer")
+
+/** The pane [block] of [conn] as the terminal of the program in it: its screen, and the keys pressed for the person. */
+internal class PaneTerminal(private val conn: HostConnection, private val block: String) : PromptTerminal {
+    override fun screen(): String = conn.screenText(block)
+    override fun paste(text: String) { conn.paste(block, text, confirmed = true) }
+    override fun press(key: PromptKey) {
+        val code = when (key) {
+            PromptKey.Up -> KeyEvent.KEYCODE_DPAD_UP
+            PromptKey.Down -> KeyEvent.KEYCODE_DPAD_DOWN
+            PromptKey.Enter -> KeyEvent.KEYCODE_ENTER
+            PromptKey.Escape -> KeyEvent.KEYCODE_ESCAPE
+            PromptKey.Clear -> KeyEvent.KEYCODE_C
+            PromptKey.ClearLine -> KeyEvent.KEYCODE_U
+            PromptKey.Backspace -> KeyEvent.KEYCODE_DEL
+        }
+        val meta = if (key == PromptKey.Clear || key == PromptKey.ClearLine) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
+        conn.key(block, code, meta, 0, KeyEvent.ACTION_DOWN)
+        conn.key(block, code, meta, 0, KeyEvent.ACTION_UP)
+    }
+}
 
 /** The chats of one connection, kept while other panes are shown: coming back to one shows it at once. Main thread. */
 internal class ChatPanes {
@@ -64,7 +87,7 @@ internal class ChatPanes {
  * ones on their way. Main thread.
  */
 @Stable
-internal class ChatPane(private val conn: HostConnection, val session: String, val block: String, val agent: ChatAgent) : PromptTerminal {
+internal class ChatPane(private val conn: HostConnection, val session: String, val block: String, val agent: ChatAgent) : PromptTerminal by PaneTerminal(conn, block) {
     /** The last conversation read; kept while it is read anew. */
     var log by mutableStateOf<ChatLog?>(null)
         private set
@@ -223,6 +246,8 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
      * its own box: it comes back here then, to be changed and sent again.
      */
     suspend fun interrupt() {
+        // In the insert mode of agy's vim keys the first Escape only leaves the mode. A menu takes its keys in any mode.
+        if (agent == ChatAgent.Agy && prompt == null && !leaveInsertMode(this)) return
         press(PromptKey.Escape)
         repeat(10) {
             delay(WATCH_MS)
@@ -290,18 +315,23 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
         val pictures = IMAGE.findAll(box()).count()
         // What is in the program's box must be sent with Return, also when the chat leaves the screen meanwhile.
         withContext(NonCancellable) {
+            // In the insert mode of agy's vim keys Return begins a new line: it is pressed from here, once the mode is left.
+            val insert = agent == ChatAgent.Agy && insertMode(screen())
             val failure = suspendCoroutine { done ->
-                conn.sendComposer(session, block, text, going.attachments, epoch, submit = files.isEmpty()) { done.resume(it) }
+                conn.sendComposer(session, block, text, going.attachments, epoch, submit = files.isEmpty() && !insert) { done.resume(it) }
             }
             if (failure == null) {
-                if (files.isNotEmpty()) {
-                    if (!taken(files, pictures)) {
-                        problem = "${agent.label} did not take the file. The message waits in the terminal."
-                        draft = ComposerDraft()
-                        return@withContext
-                    }
-                    press(PromptKey.Enter)
+                if (files.isNotEmpty() && !taken(files, pictures)) {
+                    problem = "${agent.label} did not take the file. The message waits in the terminal."
+                    draft = ComposerDraft()
+                    return@withContext
                 }
+                if (insert && !sendBox(this@ChatPane)) {
+                    problem = "${agent.label} did not leave insert mode. The message waits in the terminal."
+                    draft = ComposerDraft()
+                    return@withContext
+                }
+                if (files.isNotEmpty() && !insert) press(PromptKey.Enter)
                 // A command of the program is no message: the conversation may never show it.
                 if (!text.startsWith("/")) sent += SentMessage(text, files, log?.session.orEmpty(), SystemClock.uptimeMillis())
                 draft = ComposerDraft()
@@ -331,23 +361,6 @@ internal class ChatPane(private val conn: HostConnection, val session: String, v
             if (still >= FILE_STILL_MS && (agent != ChatAgent.Claude || IMAGE.findAll(now).count() >= pictures)) return screenPrompt(screen()) == null
         }
         return false
-    }
-
-    override fun screen(): String = conn.screenText(block)
-    override fun paste(text: String) { conn.paste(block, text, confirmed = true) }
-    override fun press(key: PromptKey) {
-        val code = when (key) {
-            PromptKey.Up -> KeyEvent.KEYCODE_DPAD_UP
-            PromptKey.Down -> KeyEvent.KEYCODE_DPAD_DOWN
-            PromptKey.Enter -> KeyEvent.KEYCODE_ENTER
-            PromptKey.Escape -> KeyEvent.KEYCODE_ESCAPE
-            PromptKey.Clear -> KeyEvent.KEYCODE_C
-            PromptKey.ClearLine -> KeyEvent.KEYCODE_U
-            PromptKey.Backspace -> KeyEvent.KEYCODE_DEL
-        }
-        val meta = if (key == PromptKey.Clear || key == PromptKey.ClearLine) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
-        conn.key(block, code, meta, 0, KeyEvent.ACTION_DOWN)
-        conn.key(block, code, meta, 0, KeyEvent.ACTION_UP)
     }
 
     private companion object {

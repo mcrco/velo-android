@@ -1279,6 +1279,19 @@ Behaviour:
     or more (`canTerminalInput`, the gate of "The announced control API revision" above), and
     a `terminal.input` that fails is never followed by the two writes: one that failed sent
     nothing, and one that timed out may have sent everything.
+  - Return does not send everywhere. Antigravity (agy) with vim keys (`"editorMode": "vim"`)
+    sends its box on Return only in normal mode: in insert mode Return begins a new line there,
+    and the first Escape only leaves the mode, so it interrupts nothing. agy names the mode at
+    the start of its last line, `-- INSERT --`, and names nothing for normal mode. For a pane
+    whose program is agy and whose screen says so, Send and submit and the chat's send
+    therefore send the draft without Return, press Escape, wait until two reads of the screen
+    40 ms apart name the mode no more, and then press Return (`sendBox` in
+    `chat/PromptKeys.kt`). The chat's interrupt presses its Escape after the same wait. The
+    wait is not to be left out: agy reads Escape with Return right after it as Alt+Return, a
+    new line again, and two Escapes close together empty its box. Its menus take their keys in
+    either mode. Measured on 2026-12-31 with agy 1.5.22 in a terminal 36 to 90 columns wide:
+    the sequence above sent five messages of five from insert mode, with Return some 190 ms
+    after Escape.
 - Terminal size: see "Terminal size" below. Failed `session.own_block` and
   `com.superlogical.terminal.resize` requests are never reported to the host.
 - Errors from requests → `host.onError(code, message)`. Not reported: a `closeWindow` or

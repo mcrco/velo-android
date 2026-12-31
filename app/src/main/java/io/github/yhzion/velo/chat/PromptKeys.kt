@@ -33,6 +33,47 @@ enum class PromptResult {
 private const val KEY_WAIT_MS = 4000L
 private const val POLL_MS = 40L
 
+/** agy names the mode of its vim keys at the start of its last line, under its box or menu, and names none for normal mode. */
+private val INSERT = Regex("""^\s*-- INSERT --(?:\s|$)""")
+
+/**
+ * Whether [screen] is of agy in the insert mode of its vim keys (its setting `editorMode`). There Return begins a new
+ * line in the box where it sends the box in normal mode, and Escape only leaves the mode: the next one interrupts. A
+ * menu takes its keys as ever in either mode.
+ */
+fun insertMode(screen: String): Boolean = screen.lines().lastOrNull { it.isNotBlank() }?.let(INSERT::containsMatchIn) == true
+
+/**
+ * Leaves agy's insert mode in [terminal] with Escape, and waits until its screen names the mode no more. True when the
+ * mode is left or was not on: Return then sends the box and Escape interrupts, as without vim keys. False when the
+ * program did not follow; nothing more was pressed. The key that follows must wait for this: Return right after Escape
+ * is Alt+Return to a program, a new line again, and a second Escape right after the first empties the box.
+ */
+suspend fun leaveInsertMode(terminal: PromptTerminal): Boolean {
+    if (!insertMode(terminal.screen())) return true
+    terminal.press(PromptKey.Escape)
+    var waited = 0L
+    var left = 0
+    while (waited < KEY_WAIT_MS) {
+        delay(POLL_MS)
+        waited += POLL_MS
+        // Twice in a row: a screen read halfway through being drawn names nothing for a moment.
+        left = if (insertMode(terminal.screen())) 0 else left + 1
+        if (left == 2) return true
+    }
+    return false
+}
+
+/**
+ * Return for the words in the box of [terminal]'s program, in agy's insert mode too ([leaveInsertMode]). False when
+ * agy did not leave the mode: Return was not pressed, and the words wait in the box.
+ */
+suspend fun sendBox(terminal: PromptTerminal): Boolean {
+    if (!leaveInsertMode(terminal)) return false
+    terminal.press(PromptKey.Enter)
+    return true
+}
+
 /**
  * Chooses the option at [target] of the menu [seen] in [terminal]; its size stands for the Submit row. The program's
  * mark is moved there key by key and Enter is pressed only once the screen shows the mark on that row of that menu:

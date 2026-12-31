@@ -2,6 +2,7 @@ package io.github.yhzion.velo.ui
 
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.yhzion.velo.core.BlockInfo
 import io.github.yhzion.velo.core.LayoutNode
 import io.github.yhzion.velo.core.UiState
 import io.github.yhzion.velo.core.WindowInfo
@@ -60,10 +62,13 @@ class ComposerSubmitTest {
 
     @Before fun noSendFromAnEarlierTest() { ShadowVeloCore.composerSends.clear() }
 
-    /** The Compose dialog of a pane, over a backdrop; the fake core never changes the pane, so the draft stays current. */
-    private fun dialog(onClose: () -> Unit) = compose.setContent {
+    /**
+     * The Compose dialog of a pane, over a backdrop; the fake core never changes the pane, so the draft stays current.
+     * [icon]: the program in the pane, as the core names it.
+     */
+    private fun dialog(icon: String? = null, onClose: () -> Unit) = compose.setContent {
         val state = UiState(status = "connected", server = "studio-mac", session = "session:dev", window = "build", focused = "block:build",
-            windows = listOf(WindowInfo("build", layout = LayoutNode(block = "block:build"))))
+            windows = listOf(WindowInfo("build", layout = LayoutNode(block = "block:build"))), blocks = mapOf("block:build" to BlockInfo(icon = icon)))
         val conn = rememberFakeConnection(state)
         val target = remember(conn) { ComposerTarget(conn, "session:dev", "block:build", 1L, "studio-mac · build") }
         val layer = remember { OverlayLayer() }
@@ -124,6 +129,82 @@ class ComposerSubmitTest {
         val send = ShadowVeloCore.composerSends.single()
         assertEquals("echo hello", send.text)
         assertFalse(send.submit)
+    }
+
+    /** agy's screen with [under] on the line under its box, where it names the mode of its vim keys. */
+    private fun agy(under: String) = "  an earlier reply\n\n${"─".repeat(44)}\n> \n${"─".repeat(44)}\n$under"
+
+    /**
+     * agy in the insert mode of its vim keys (`"editorMode": "vim"`) takes Return as a new line in its box. The
+     * draft goes without Return; the dialog presses Escape, and Return only once agy's screen names the mode no more.
+     */
+    @Test fun sendAndSubmitToAgyInInsertModeLeavesTheModeBeforeReturn() {
+        ShadowVeloCore.keys.clear()
+        ShadowVeloCore.paneText["block:build"] = agy("-- INSERT -- ? for shortcuts")
+        var enterInInsertMode = false
+        ShadowVeloCore.onKey = { block, code, action ->
+            if (block == "block:build" && action == KeyEvent.ACTION_DOWN) {
+                if (code == KeyEvent.KEYCODE_ENTER && "INSERT" in ShadowVeloCore.paneText.getValue(block)) enterInInsertMode = true
+                if (code == KeyEvent.KEYCODE_ESCAPE) ShadowVeloCore.paneText[block] = agy("")
+            }
+        }
+        try {
+            dialog(icon = "antigravity") {}
+            compose.onNode(hasSetTextAction()).performTextInput("say hi")
+            compose.onNodeWithText("Send and submit").performClick()
+            awaitMain()
+            fun pressed() = ShadowVeloCore.keys.filter { it.third == KeyEvent.ACTION_DOWN }.map { it.second }
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (KeyEvent.KEYCODE_ENTER !in pressed() && System.nanoTime() < end) {
+                compose.mainClock.advanceTimeBy(40)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40))
+            }
+            compose.waitForIdle()
+            val send = ShadowVeloCore.composerSends.single()
+            assertEquals("say hi", send.text)
+            assertFalse("Return went with the draft, into insert mode", send.submit)
+            assertEquals(listOf(KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_ENTER), pressed())
+            assertFalse("Return came before the mode was left", enterInInsertMode)
+            compose.onNodeWithText("Sent").assertIsDisplayed()
+        } finally {
+            ShadowVeloCore.onKey = { _, _, _ -> }
+            ShadowVeloCore.paneText.clear()
+            ShadowVeloCore.keys.clear()
+        }
+    }
+
+    /** In agy's normal mode, and in a pane of any other program, Return goes with the draft in the one request. */
+    @Test fun sendAndSubmitToAgyInNormalModeIsOneRequestWithReturn() {
+        ShadowVeloCore.keys.clear()
+        ShadowVeloCore.paneText["block:build"] = agy("? for shortcuts")
+        try {
+            dialog(icon = "antigravity") {}
+            compose.onNode(hasSetTextAction()).performTextInput("say hi")
+            compose.onNodeWithText("Send and submit").performClick()
+            awaitMain()
+            compose.waitForIdle()
+            assertTrue(ShadowVeloCore.composerSends.single().submit)
+            assertEquals(emptyList<Triple<String, Int, Int>>(), ShadowVeloCore.keys.toList())
+        } finally {
+            ShadowVeloCore.paneText.clear()
+        }
+    }
+
+    /** Send alone presses nothing in agy's insert mode either: the draft waits in the box, as Send leaves it anywhere. */
+    @Test fun sendToAgyInInsertModePressesNoKey() {
+        ShadowVeloCore.keys.clear()
+        ShadowVeloCore.paneText["block:build"] = agy("-- INSERT -- ? for shortcuts")
+        try {
+            dialog(icon = "antigravity") {}
+            compose.onNode(hasSetTextAction()).performTextInput("say hi")
+            compose.onNodeWithText("Send").performClick()
+            awaitMain()
+            compose.waitForIdle()
+            assertFalse(ShadowVeloCore.composerSends.single().submit)
+            assertEquals(emptyList<Triple<String, Int, Int>>(), ShadowVeloCore.keys.toList())
+        } finally {
+            ShadowVeloCore.paneText.clear()
+        }
     }
 
     /**

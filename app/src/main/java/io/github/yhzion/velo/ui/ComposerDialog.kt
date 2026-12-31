@@ -50,6 +50,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.yhzion.velo.ComposerFailure
 import io.github.yhzion.velo.HostConnection
+import io.github.yhzion.velo.chat.ChatAgent
+import io.github.yhzion.velo.chat.insertMode
+import io.github.yhzion.velo.chat.sendBox
 import io.github.yhzion.velo.ui.theme.ButtonKind
 import io.github.yhzion.velo.ui.theme.MenuItem as VeloMenuItem
 import io.github.yhzion.velo.ui.theme.OverlayHost
@@ -62,10 +65,13 @@ import io.github.yhzion.velo.ui.theme.glass
 import io.github.yhzion.velo.ui.theme.saidBy
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 
 /** Where a draft goes. [label] names that pane for the user ([composerTargetLabel]), as it was when Compose opened. */
 internal class ComposerTarget(val conn: HostConnection, val session: String, val block: String, val epoch: Long, val label: String)
@@ -146,7 +152,18 @@ internal fun ComposerDialog(target: ComposerTarget, notificationPending: Boolean
     }
     fun send(submit: Boolean) {
         if (!draft.beginSend(isCurrent())) return
-        target.conn.sendComposer(target.session, target.block, draft.text, draft.attachments, target.epoch, submit, draft::finish)
+        // In the insert mode of agy's vim keys Return begins a new line: it is pressed from here, once the mode is left.
+        val pane = PaneTerminal(target.conn, target.block)
+        val insert = submit && ChatAgent.of(target.conn.steady.blocks[target.block]?.icon) == ChatAgent.Agy && insertMode(pane.screen())
+        target.conn.sendComposer(target.session, target.block, draft.text, draft.attachments, target.epoch, submit && !insert) { failure ->
+            if (failure != null || !insert) draft.finish(failure)
+            // The draft is in agy's box by now: Return follows it also when the dialog goes meanwhile.
+            else scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable) {
+                    draft.finish(if (sendBox(pane)) null else ComposerFailure("Antigravity did not leave insert mode, so Return was not pressed.", wroteNothing = false))
+                }
+            }
+        }
     }
     // Send leaves the text in the pane for the person to read before it runs. Send and submit
     // presses Return after it (#797), so a long prompt is not left half sent to submit by hand.

@@ -192,9 +192,18 @@ class ShadowVeloCore {
         /** Each key a pane was sent, as (block, keyCode, action), since a test last cleared it. */
         val keys = mutableListOf<Triple<String, Int, Int>>()
 
+        /** Runs as a pane is sent a key, with what [keys] keeps of it: a program that answers its keys. A test that sets it puts it back. */
+        var onKey: (block: String, keyCode: Int, action: Int) -> Unit = { _, _, _ -> }
+
         @JvmStatic @Implementation fun key(core: Long, block: String, keyCode: Int, metaState: Int, unicode: Int, action: Int) {
             keys += Triple(block, keyCode, action)
+            onKey(block, keyCode, action)
         }
+
+        /** What `composerTarget` answers: 0, no pane to send to, until a test sets it; a test that sets it puts it back. */
+        var composerEpoch = 0L
+
+        @JvmStatic @Implementation fun composerTarget(core: Long, session: String, block: String, requirePaste: Boolean): Long = composerEpoch
 
         /** Each text a pane was sent, as (block, text), since a test last cleared it. */
         val texts = mutableListOf<Pair<String, String>>()

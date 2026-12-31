@@ -4,6 +4,13 @@ What changes for Velo users in each release. The format follows [Keep a Changelo
 
 ## Unreleased
 
+## 2.58.1 - 2026-12-31
+
+### Fixed
+
+- Chat and Compose: a message reaches Antigravity (agy) when its vim keys (`"editorMode": "vim"`) are in insert mode. There Return begins a new line in agy's box, so a message sent from the chat, or with Compose's "Send and submit", stayed in the box unsent. Velo now presses Escape first and Return once agy has left insert mode. agy is in normal mode afterwards, as it is when you send from its own box.
+- Chat: the stop button interrupts agy in insert mode with one tap. The Escape it sent only left insert mode, so a second tap was needed.
+
 ## 2.58.0 - 2026-12-29
 
 ### Changed
